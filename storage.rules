@@ -1,0 +1,25 @@
+rules_version = '2';
+
+// Firebase Cloud Storage Security Rules — A Letter to 2027
+// All uploaded letter photographs live under private-letters/ and are served
+// EXCLUSIVELY through the verified serverless API (/api/letters/:token/media/:id)
+// using Firebase Admin SDK after receiver name / PIN verification.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny everything directly from browsers
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Authenticated user's own private draft uploads (optional client backup)
+    match /users/{userId}/drafts/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.resource.size < 6 * 1024 * 1024
+                   && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}

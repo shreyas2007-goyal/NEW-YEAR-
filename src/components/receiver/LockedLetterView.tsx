@@ -1,0 +1,369 @@
+import { useEffect, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Lock, Sparkles, KeyRound, PenLine, ArrowRight, Trash2 } from 'lucide-react';
+import type { LetterData, PublishedLetterMeta } from '../../types';
+import { LETTER_THEMES } from '../../data/themes';
+import { burnLetterNow, fetchLetterMeta, verifyAndUnlockLetter } from '../../lib/api';
+import { WaxSeal } from '../letters/WaxSeal';
+import { EnvelopeStage } from '../letters/EnvelopeStage';
+import { OpeningExperience } from '../cinema/OpeningExperience';
+import { useMusic } from '../../audio/MusicContext';
+import { audioEngine } from '../../audio/audioEngine';
+
+interface LockedLetterViewProps {
+  token: string;
+  onExit: () => void;
+  onCreateOwn: () => void;
+  onVerifiedGreeting?: (receiverName: string) => void;
+}
+
+export function LockedLetterView({
+  token,
+  onExit,
+  onCreateOwn,
+  onVerifiedGreeting,
+}: LockedLetterViewProps) {
+  const { selectAndPlay, playCustomUrl } = useMusic();
+  const [meta, setMeta] = useState<PublishedLetterMeta | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [fatalError, setFatalError] = useState<string | null>(null);
+  const [nameInput, setNameInput] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [unlockedLetter, setUnlockedLetter] = useState<LetterData | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [burning, setBurning] = useState(false);
+  const [showSenderGreeting, setShowSenderGreeting] = useState(false);
+  const [showPhotoIntro, setShowPhotoIntro] = useState(false);
+  const [envelopeOpened, setEnvelopeOpened] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setFatalError(null);
+    fetchLetterMeta(token)
+      .then((data) => {
+        if (!active) return;
+        setMeta(data);
+        if (data.expired) {
+          setFatalError('This letter link has expired.');
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setFatalError(err instanceof Error ? err.message : 'This letter could not be found.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const theme = meta ? LETTER_THEMES[meta.themeId] || LETTER_THEMES['midnight-gold'] : LETTER_THEMES['midnight-gold'];
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameInput.trim()) {
+      setVerifyError('Please tell us your name before opening.');
+      return;
+    }
+    audioEngine.unlock();
+    setVerifying(true);
+    setVerifyError(null);
+
+    try {
+      const result = await verifyAndUnlockLetter(
+        token,
+        nameInput.trim(),
+        meta?.requiresPin ? pinInput.trim() : undefined
+      );
+      setUnlockedLetter(result.letter);
+      setAccessToken(result.accessToken);
+      setShowSenderGreeting(true);
+      onVerifiedGreeting?.(result.letter.receiverName);
+      // If the sender attached a photo, immediately play the 2027 -> Photo Reveal celebration!
+      const hasFeaturedPhoto = Boolean(
+        result.letter.photos?.[0]?.url || result.letter.scrapbook?.[0]?.url
+      );
+      if (hasFeaturedPhoto) {
+        setShowPhotoIntro(true);
+      }
+      if (result.letter.customAudioUrl) {
+        void playCustomUrl(result.letter.customAudioUrl, result.letter.customAudioTitle || 'Attached Song');
+      } else if (result.letter.musicTrackId) {
+        void selectAndPlay(result.letter.musicTrackId);
+      }
+      window.setTimeout(() => setShowSenderGreeting(false), 2600);
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : 'Verification failed.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-[75svh] flex flex-col items-center justify-center px-6 text-center">
+        <div className="w-8 h-8 border border-[#D6AD62]/30 border-t-[#D6AD62] rounded-full animate-spin mb-4" />
+        <p className="text-xs uppercase tracking-[0.26em] text-[#D6AD62]/80">
+          Inspecting Wax Seal…
+        </p>
+      </div>
+    );
+  }
+
+  if (fatalError || !meta) {
+    return (
+      <div className="min-h-[75svh] flex items-center justify-center px-6 py-16">
+        <div className="max-w-md w-full border border-[#D9A4AC]/35 bg-[#0D1322]/90 p-9 text-center">
+          <Lock className="w-7 h-7 text-[#D9A4AC] mx-auto mb-4" />
+          <h2 className="font-editorial text-3xl text-[#F7EBD5] mb-3">Envelope Unavailable</h2>
+          <p className="text-sm text-[#F7EBD5]/70 leading-relaxed mb-7">
+            {fatalError || 'This link may be incomplete, expired, or revoked by its sender.'}
+          </p>
+          <button
+            type="button"
+            onClick={onExit}
+            className="btn-gold-foil rounded-full inline-flex items-center gap-2 px-6 py-3 text-xs font-medium uppercase tracking-[0.2em] cursor-pointer"
+          >
+            <span>Open A Letter to 2027</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-[100svh] flex flex-col justify-between px-4 sm:px-6 py-8 sm:py-12">
+      {/* Minimal private monogram header — zero portal tabs, zero distraction */}
+      <div className="flex items-center justify-center mb-6">
+        <div className="inline-flex items-center gap-2.5 rounded-full border border-[#D6AD62]/28 bg-[#080A12]/60 backdrop-blur-md px-4 py-1.5">
+          <span className="w-5 h-5 rounded-full border border-[#D6AD62]/55 bg-[#D6AD62]/12 flex items-center justify-center font-engraved text-[9px] text-[#D6AD62]">
+            27
+          </span>
+          <span className="font-engraved text-[10px] tracking-[0.22em] text-[#F7EBD5]/85">
+            PRIVATE LETTER
+          </span>
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-4xl w-full flex-1 flex flex-col justify-center">
+
+      <AnimatePresence mode="wait">
+        {!unlockedLetter ? (
+          <motion.div
+            key="locked-gate"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -16 }}
+            className="mx-auto max-w-lg rounded-3xl velvet-surface px-7 py-11 sm:px-12 sm:py-14 text-center relative"
+          >
+            <span className="pointer-events-none absolute top-3 left-3 w-5 h-5 border-t border-l border-[#D6AD62]/65" />
+            <span className="pointer-events-none absolute top-3 right-3 w-5 h-5 border-t border-r border-[#D6AD62]/65" />
+            <span className="pointer-events-none absolute bottom-3 left-3 w-5 h-5 border-b border-l border-[#D6AD62]/65" />
+            <span className="pointer-events-none absolute bottom-3 right-3 w-5 h-5 border-b border-r border-[#D6AD62]/65" />
+
+            <div className="flex justify-center mb-6">
+              <WaxSeal theme={theme} monogram="27" size={76} disabled />
+            </div>
+
+            <p className="text-[10px] uppercase tracking-[0.28em] text-[#D6AD62] mb-3">
+              {meta.sealCode}
+            </p>
+            <h2 className="font-editorial text-3xl sm:text-4xl font-light text-[#F7EBD5] leading-tight">
+              Someone wrote this for you.
+            </h2>
+            <p className="mt-4 text-sm sm:text-base text-[#F7EBD5]/70 leading-relaxed">
+              Enter your name to open it.
+            </p>
+
+            <form onSubmit={(e) => void handleSubmit(e)} className="mt-8 space-y-4 text-left">
+              <div>
+                <label htmlFor="verify-name" className="sr-only">
+                  Your Name
+                </label>
+                <input
+                  id="verify-name"
+                  type="text"
+                  autoComplete="off"
+                  maxLength={60}
+                  required
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="Enter your name…"
+                  className="w-full px-4 py-3.5 bg-[#080A12] border border-[#D6AD62]/35 text-center text-[#F7EBD5] placeholder:text-[#F7EBD5]/35 focus:border-[#D6AD62] font-editorial text-xl"
+                />
+              </div>
+
+              {meta.requiresPin && (
+                <div>
+                  <label htmlFor="verify-pin" className="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-[#D6AD62]/85 mb-1.5">
+                    <KeyRound className="w-3 h-3" /> Optional Sender PIN Required
+                  </label>
+                  <input
+                    id="verify-pin"
+                    type="password"
+                    autoComplete="off"
+                    maxLength={10}
+                    required
+                    value={pinInput}
+                    onChange={(e) => setPinInput(e.target.value)}
+                    placeholder="Enter PIN…"
+                    className="w-full px-4 py-3 bg-[#080A12] border border-[#F7EBD5]/20 text-center tracking-[0.24em] text-[#F7EBD5] placeholder:text-[#F7EBD5]/30 focus:border-[#D6AD62]"
+                  />
+                </div>
+              )}
+
+              {verifyError && (
+                <p
+                  role="alert"
+                  className="text-xs text-center text-[#F7EBD5] bg-[#542B3D]/45 border border-[#D9A4AC]/45 px-4 py-2.5 leading-relaxed"
+                >
+                  {verifyError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={verifying}
+                className="btn-gold-foil w-full rounded-full py-3.5 text-xs font-medium uppercase tracking-[0.24em] cursor-pointer disabled:opacity-60"
+              >
+                {verifying ? 'Verifying Seal…' : 'Unlock My Envelope'}
+              </button>
+            </form>
+
+            <p className="mt-6 text-[11px] text-[#F7EBD5]/48">
+              {meta.burnAfterRead !== false
+                ? 'One-time link · Locks immediately after opening so nobody else can view it.'
+                : 'Only opens if the name matches.'}
+            </p>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="unlocked-stage"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.7 }}
+          >
+            {/* Personalized Greeting Banner showing Sender's Name after verification */}
+            <div className="text-center mb-6">
+              <motion.p
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.3em] text-[#D6AD62] mb-2"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>From {unlockedLetter.senderName}</span>
+              </motion.p>
+              <h2 className="font-editorial italic text-4xl sm:text-5xl text-[#F7EBD5]">
+                Happy New Year, {unlockedLetter.receiverName}
+              </h2>
+              {showSenderGreeting && (
+                <p className="mt-2 text-sm text-[#D9A4AC]">
+                  {unlockedLetter.senderName} wrote this for you.
+                </p>
+              )}
+              {(unlockedLetter.photos?.[0]?.url || unlockedLetter.scrapbook?.[0]?.url) && (
+                <button
+                  type="button"
+                  onClick={() => setShowPhotoIntro(true)}
+                  className="mt-4 rounded-full inline-flex items-center gap-2 px-5 py-2 border border-[#D6AD62]/45 text-[11px] uppercase tracking-[0.18em] text-[#D6AD62] hover:bg-[#D6AD62] hover:text-[#080A12] transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> Replay 2027 + Photo Reveal
+                </button>
+              )}
+              {accessToken && (
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    disabled={burning}
+                    onClick={async () => {
+                      if (!window.confirm('Close and permanently delete this letter and its photos/audio from the server?')) {
+                        return;
+                      }
+                      setBurning(true);
+                      try {
+                        await burnLetterNow(token, accessToken);
+                      } catch {
+                        // ignore if already expired
+                      }
+                      setAccessToken(null);
+                      setUnlockedLetter(null);
+                      onExit();
+                    }}
+                    className="rounded-full inline-flex items-center gap-1.5 px-4 py-1.5 border border-[#D9A4AC]/40 text-[10px] uppercase tracking-[0.18em] text-[#D9A4AC] hover:bg-[#542B3D]/40 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>{burning ? 'Deleting…' : 'Close & Delete Forever'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {showPhotoIntro && (
+              <OpeningExperience
+                receiverName={unlockedLetter.receiverName}
+                featuredPhotoUrl={
+                  unlockedLetter.photos?.[0]?.url || unlockedLetter.scrapbook?.[0]?.url || null
+                }
+                featuredPhotoCaption={
+                  unlockedLetter.photos?.[0]?.caption || unlockedLetter.scrapbook?.[0]?.caption || null
+                }
+                onComplete={() => setShowPhotoIntro(false)}
+              />
+            )}
+
+            <EnvelopeStage
+              letter={unlockedLetter}
+              autoStartMusic
+              onOpened={() => setEnvelopeOpened(true)}
+            />
+
+            {/* Tasteful "Create One For You" Studio Gateway — shown cleanly after reading their card */}
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: envelopeOpened ? 0.5 : 0.25 }}
+              className="mx-auto max-w-lg mt-16 mb-6 text-center rounded-3xl velvet-surface px-7 py-8"
+            >
+              <p className="text-[10px] uppercase tracking-[0.28em] text-[#D6AD62]">
+                A Letter to 2027
+              </p>
+              <h3 className="mt-2 font-editorial italic text-3xl text-[#F7EBD5]">
+                Want to send one back?
+              </h3>
+              <p className="mt-2 text-xs sm:text-sm text-[#F7EBD5]/66 leading-relaxed">
+                Write your own letter, add photos and a song, and share a private link or QR code.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccessToken(null);
+                  setUnlockedLetter(null);
+                  onCreateOwn();
+                }}
+                className="btn-gold-foil rounded-full mt-5 inline-flex items-center gap-2 px-7 py-3 text-xs font-medium uppercase tracking-[0.22em] cursor-pointer"
+              >
+                <PenLine className="w-3.5 h-3.5" />
+                <span>Create One For You</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      </div>
+
+      {/* Quiet minimal private footer — never exposes portal nav */}
+      <p className="mt-10 text-center text-[10px] uppercase tracking-[0.24em] text-[#F7EBD5]/35">
+        {unlockedLetter
+          ? `Sealed exclusively for ${unlockedLetter.receiverName} · ${unlockedLetter.sealCode || 'L27'}`
+          : 'Private & Name-Verified · A Letter to 2027'}
+      </p>
+    </div>
+  );
+}

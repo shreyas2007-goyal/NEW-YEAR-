@@ -1,0 +1,12 @@
+node_modules
+dist
+.data
+.env
+.env.local
+.env.*.local
+.vercel
+*.log
+*.part
+/*.mp3
+.DS_Store
+Thumbs.db

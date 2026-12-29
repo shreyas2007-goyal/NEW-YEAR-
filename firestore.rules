@@ -1,0 +1,471 @@
+rules_version = '2';
+
+// =============================================================================
+// Assumed Data Model — A Letter to 2027
+// =============================================================================
+//
+// Security Architecture:
+//   All personalized letters, receiver verification secrets, PIN hashes,
+//   uploaded private media metadata, and rate-limiting windows are accessed
+//   EXCLUSIVELY by the trusted serverless backend API (/api/*) via Firebase
+//   Admin SDK. Direct client access to those collections is strictly denied.
+//
+// Collection: letters (SERVER-ONLY via Admin SDK)
+// Document ID: letterId (UUID / opaque ID)
+// Fields:
+//   - letterId: string (required, immutable)
+//   - tokenHash: string (required, immutable, SHA-256 hex of opaque URL token)
+//   - sealCode: string (required, immutable, display code like "L27-8F3K")
+//   - senderName: string (required, 1..60 chars)
+//   - receiverName: string (required, 1..60 chars)
+//   - category: string (required, enum)
+//   - writingStyle: string (required, enum)
+//   - themeId: string (required, enum)
+//   - memory: string (optional, 0..300 chars)
+//   - paragraphs: list<string> (required, 1..15 items, each <= 2500 chars)
+//   - closingMessage: string (optional, 0..400 chars)
+//   - signature: string (optional, 0..100 chars)
+//   - musicTrackId: string (optional, 0..120 chars)
+//   - customAudioMediaId: string | null (optional, private uploaded song media ID)
+//   - customAudioTitle: string (optional, 0..100 chars)
+//   - voiceNoteMediaId: string | null (optional, private recorded voice note media ID)
+//   - voicePreset: map | null (optional, preferred narrator voiceName/rate/pitch)
+//   - photos: list<map> (optional, <= 8 items)
+//   - scrapbook: list<map> (optional, <= 5 items)
+//   - createdAt: timestamp (required, immutable)
+//   - expiresAt: timestamp | null (optional)
+//
+// Collection: letterSecrets (SERVER-ONLY via Admin SDK)
+// Document ID: letterId
+// Fields:
+//   - letterId: string (required, immutable)
+//   - receiverNameHash: string (required, salted SHA-256 hex)
+//   - pinSalt: string | null (optional)
+//   - pinHash: string | null (optional, scrypt hash)
+//   - requiresPin: bool (required)
+//   - creatorTokenHash: string (required, SHA-256 hex)
+//   - failedAttempts: int (required, >= 0)
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: letterMedia (SERVER-ONLY via Admin SDK)
+// Document ID: mediaId
+// Fields:
+//   - mediaId: string (required, immutable)
+//   - letterId: string (optional until attached)
+//   - storagePath: string (required, private Cloud Storage path)
+//   - mimeType: string (required, image/jpeg|image/png|image/webp)
+//   - sizeBytes: int (required, 1..6291456)
+//   - uploaderIpHash: string (required)
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: rateLimits (SERVER-ONLY via Admin SDK)
+// Document ID: hashedKey
+// Fields:
+//   - count: int (required, >= 0)
+//   - windowStartMs: int (required)
+//   - expiresAt: timestamp (required)
+//
+// Collection: users (authenticated owner-only; NO PII exposed to other users)
+// Document ID: userId (must match request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, == userId)
+//   - displayName: string (required, 1..60 chars)
+//   - role: string (required, 'user' on create, immutable for non-admins)
+//   - reducedMotion: bool (optional)
+//   - preferredTheme: string (optional, theme enum)
+//   - createdAt: timestamp (required, immutable, recent on create)
+//   - updatedAt: timestamp (required, recent)
+//
+// Subcollection: users/{userId}/drafts/{draftId}
+// Fields:
+//   - draftId: string (required, immutable)
+//   - uid: string (required, immutable, == userId)
+//   - status: string (required, 'draft' | 'published' | 'archived')
+//   - senderName: string (optional, <= 60 chars)
+//   - receiverName: string (optional, <= 60 chars)
+//   - category: string (required, category enum)
+//   - writingStyle: string (required, style enum)
+//   - themeId: string (required, theme enum)
+//   - memory: string (optional, <= 300 chars)
+//   - paragraphs: list<string> (required, <= 15 items, each <= 2500 chars)
+//   - closingMessage: string (optional, <= 400 chars)
+//   - musicTrackId: string (optional, <= 120 chars)
+//   - createdAt: timestamp (required, immutable, recent on create)
+//   - updatedAt: timestamp (required, recent)
+//
+// Subcollection: users/{userId}/reflections/{reflectionId}
+// Fields:
+//   - reflectionId: string (required, immutable)
+//   - uid: string (required, immutable, == userId)
+//   - year: int (required, 2026..2030)
+//   - learned: string (optional, <= 800 chars)
+//   - leavingBehind: string (optional, <= 800 chars)
+//   - specialPerson: string (optional, <= 500 chars)
+//   - favouriteMemory: string (optional, <= 800 chars)
+//   - goal2027: string (optional, <= 800 chars)
+//   - promiseToSelf: string (optional, <= 800 chars)
+//   - createdAt: timestamp (required, immutable, recent on create)
+//   - updatedAt: timestamp (required, recent)
+//
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && request.auth.token.admin == true;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(data, field, minLen, maxLen) {
+      return data[field] is string &&
+             data[field].size() >= minLen &&
+             data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isValidId(id) {
+      return id is string && id.matches("^[a-zA-Z0-9_-]{1,64}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() <= 500 &&
+             (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.size() <= 40 &&
+             dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isScopedPath(path) {
+      return path is string &&
+             path.size() <= 300 &&
+             path.matches("^users/" + request.auth.uid + "/.*");
+    }
+
+    function isPositive(data, field) {
+      return data[field] is number && data[field] > 0;
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    function isValidMap(mapData, allowedKeys) {
+      return mapData is map && mapData.keys().hasOnly(allowedKeys);
+    }
+
+    function isRecent(timeVal) {
+      return timeVal is timestamp &&
+             timeVal > request.time - duration.value(5, 'm') &&
+             timeVal <= request.time + duration.value(1, 'm');
+    }
+
+    function isValidTheme(themeId) {
+      return themeId in [
+        'midnight-gold',
+        'rose-romance',
+        'vintage-paper',
+        'minimal-white',
+        'dreamy-night-sky'
+      ];
+    }
+
+    function isValidCategory(category) {
+      return category in [
+        'deep-love',
+        'letter-to-myself',
+        'favourite-person',
+        'unspoken-feelings',
+        'new-beginning'
+      ];
+    }
+
+    function isValidWritingStyle(style) {
+      return style in [
+        'deep',
+        'romantic',
+        'emotional',
+        'poetic',
+        'simple',
+        'playful',
+        'motivational'
+      ];
+    }
+
+    // Validate paragraphs list entries up to 15 items without loops using bounded checks
+    function isValidParagraphEntry(listVal, idx) {
+      return listVal.size() <= idx ||
+             (listVal[idx] is string && listVal[idx].size() <= 2500);
+    }
+
+    function isValidParagraphList(listVal) {
+      return listVal is list &&
+             listVal.size() <= 15 &&
+             isValidParagraphEntry(listVal, 0) &&
+             isValidParagraphEntry(listVal, 1) &&
+             isValidParagraphEntry(listVal, 2) &&
+             isValidParagraphEntry(listVal, 3) &&
+             isValidParagraphEntry(listVal, 4) &&
+             isValidParagraphEntry(listVal, 5) &&
+             isValidParagraphEntry(listVal, 6) &&
+             isValidParagraphEntry(listVal, 7) &&
+             isValidParagraphEntry(listVal, 8) &&
+             isValidParagraphEntry(listVal, 9) &&
+             isValidParagraphEntry(listVal, 10) &&
+             isValidParagraphEntry(listVal, 11) &&
+             isValidParagraphEntry(listVal, 12) &&
+             isValidParagraphEntry(listVal, 13) &&
+             isValidParagraphEntry(listVal, 14);
+    }
+
+    // =========================================================================
+    // Domain Validators (Used on BOTH create and update)
+    // =========================================================================
+
+    function isValidUserProfile(data, userId) {
+      return hasRequiredFields(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+             hasOnlyAllowedFields([
+               'uid',
+               'displayName',
+               'role',
+               'reducedMotion',
+               'preferredTheme',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.uid is string && data.uid == userId &&
+             validStringLength(data, 'displayName', 1, 60) &&
+             data.role in ['user', 'admin'] &&
+             isValidOptionalBool(data, 'reducedMotion') &&
+             (!('preferredTheme' in data) || isValidTheme(data.preferredTheme)) &&
+             data.createdAt is timestamp &&
+             isRecent(data.updatedAt);
+    }
+
+    function isValidDraft(data, userId, draftId) {
+      return hasRequiredFields([
+               'draftId',
+               'uid',
+               'status',
+               'category',
+               'writingStyle',
+               'themeId',
+               'paragraphs',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'draftId',
+               'uid',
+               'status',
+               'senderName',
+               'receiverName',
+               'category',
+               'writingStyle',
+               'themeId',
+               'memory',
+               'paragraphs',
+               'closingMessage',
+               'musicTrackId',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             isValidId(draftId) &&
+             data.draftId == draftId &&
+             data.uid == userId &&
+             data.status in ['draft', 'published', 'archived'] &&
+             isValidOptionalString(data, 'senderName', 0, 60) &&
+             isValidOptionalString(data, 'receiverName', 0, 60) &&
+             isValidCategory(data.category) &&
+             isValidWritingStyle(data.writingStyle) &&
+             isValidTheme(data.themeId) &&
+             isValidOptionalString(data, 'memory', 0, 300) &&
+             isValidParagraphList(data.paragraphs) &&
+             isValidOptionalString(data, 'closingMessage', 0, 400) &&
+             isValidOptionalString(data, 'musicTrackId', 0, 120) &&
+             data.createdAt is timestamp &&
+             isRecent(data.updatedAt);
+    }
+
+    function isValidDraftStatusTransition(prevStatus, nextStatus) {
+      return prevStatus == nextStatus ||
+             (prevStatus == 'draft' && nextStatus in ['published', 'archived']) ||
+             (prevStatus == 'archived' && nextStatus == 'draft');
+    }
+
+    function isValidReflection(data, userId, reflectionId) {
+      return hasRequiredFields(['reflectionId', 'uid', 'year', 'createdAt', 'updatedAt']) &&
+             hasOnlyAllowedFields([
+               'reflectionId',
+               'uid',
+               'year',
+               'learned',
+               'leavingBehind',
+               'specialPerson',
+               'favouriteMemory',
+               'goal2027',
+               'promiseToSelf',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             isValidId(reflectionId) &&
+             data.reflectionId == reflectionId &&
+             data.uid == userId &&
+             data.year is int && data.year >= 2026 && data.year <= 2030 &&
+             isValidOptionalString(data, 'learned', 0, 800) &&
+             isValidOptionalString(data, 'leavingBehind', 0, 800) &&
+             isValidOptionalString(data, 'specialPerson', 0, 500) &&
+             isValidOptionalString(data, 'favouriteMemory', 0, 800) &&
+             isValidOptionalString(data, 'goal2027', 0, 800) &&
+             isValidOptionalString(data, 'promiseToSelf', 0, 800) &&
+             data.createdAt is timestamp &&
+             isRecent(data.updatedAt);
+    }
+
+    // =========================================================================
+    // Default Deny — Zero Unauthenticated Reads or Writes
+    // =========================================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Server-Only Collections (Accessed strictly by /api/* via Admin SDK)
+    // =========================================================================
+
+    match /letters/{letterId} {
+      allow read, write: if false;
+    }
+
+    match /letterSecrets/{letterId} {
+      allow read, write: if false;
+    }
+
+    match /letterMedia/{mediaId} {
+      allow read, write: if false;
+    }
+
+    match /rateLimits/{limitKey} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Authenticated User Profile & Private Subcollections
+    // =========================================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       uidUnchanged() &&
+                       isValidUserProfile(request.resource.data, userId) &&
+                       isRecent(request.resource.data.createdAt) &&
+                       (request.resource.data.role == 'user' || isAdmin());
+
+      allow update: if isOwner(userId) &&
+                       isDocOwner() &&
+                       uidNotModified() &&
+                       isValidUserProfile(request.resource.data, userId) &&
+                       areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+                       (request.resource.data.role == resource.data.role || isAdmin());
+
+      allow delete: if isOwner(userId) || isAdmin();
+
+      match /drafts/{draftId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         uidUnchanged() &&
+                         exists(/databases/$(database)/documents/users/$(userId)) &&
+                         isValidDraft(request.resource.data, userId, draftId) &&
+                         request.resource.data.status == 'draft' &&
+                         isRecent(request.resource.data.createdAt);
+
+        allow update: if isOwner(userId) &&
+                         isDocOwner() &&
+                         uidNotModified() &&
+                         isValidDraft(request.resource.data, userId, draftId) &&
+                         areImmutableFieldsUnchanged(['draftId', 'uid', 'createdAt']) &&
+                         isValidDraftStatusTransition(resource.data.status, request.resource.data.status);
+
+        allow delete: if isOwner(userId);
+      }
+
+      match /reflections/{reflectionId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         uidUnchanged() &&
+                         exists(/databases/$(database)/documents/users/$(userId)) &&
+                         isValidReflection(request.resource.data, userId, reflectionId) &&
+                         isRecent(request.resource.data.createdAt);
+
+        allow update: if isOwner(userId) &&
+                         isDocOwner() &&
+                         uidNotModified() &&
+                         isValidReflection(request.resource.data, userId, reflectionId) &&
+                         areImmutableFieldsUnchanged(['reflectionId', 'uid', 'createdAt', 'year']);
+
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}

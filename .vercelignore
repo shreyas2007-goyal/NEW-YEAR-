@@ -1,0 +1,10 @@
+.git
+.data
+node_modules
+/*.mp3
+*.part
+*.log
+.env
+.env.local
+.env.*.local
+scripts
