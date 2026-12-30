@@ -237,10 +237,21 @@ export function LockedLetterView({
             </form>
 
             <p className="mt-6 text-[11px] text-[#F7EBD5]/48">
-              {meta.burnAfterRead !== false
+              {meta.burnAfterRead === true
                 ? 'One-time link · Locks immediately after opening so nobody else can view it.'
-                : 'Only opens if the name matches.'}
+                : 'Personal link · You can open it anytime with your name.'}
             </p>
+            <div className="mt-5 pt-5 border-t border-[#F7EBD5]/10">
+              <button
+                type="button"
+                onClick={onCreateOwn}
+                className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.2em] text-[#D6AD62] hover:text-[#E9CF98] transition-colors cursor-pointer"
+              >
+                <PenLine className="w-3.5 h-3.5" />
+                <span>Create for someone</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </motion.div>
         ) : (
           <motion.div
@@ -276,7 +287,7 @@ export function LockedLetterView({
                   <Sparkles className="w-3.5 h-3.5" /> Replay 2027 + Photo Reveal
                 </button>
               )}
-              {accessToken && (
+              {accessToken && meta.burnAfterRead === true && (
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
@@ -323,7 +334,7 @@ export function LockedLetterView({
               onOpened={() => setEnvelopeOpened(true)}
             />
 
-            {/* Tasteful "Create One For You" Studio Gateway — shown cleanly after reading their card */}
+            {/* "Create for someone" Gateway — redirects straight to the main creator dashboard */}
             <motion.div
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
@@ -349,7 +360,7 @@ export function LockedLetterView({
                 className="btn-gold-foil rounded-full mt-5 inline-flex items-center gap-2 px-7 py-3 text-xs font-medium uppercase tracking-[0.22em] cursor-pointer"
               >
                 <PenLine className="w-3.5 h-3.5" />
-                <span>Create One For You</span>
+                <span>Create for someone</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </motion.div>

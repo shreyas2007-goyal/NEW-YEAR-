@@ -51,7 +51,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     );
   }
 
-  const singleUse = letter.burnAfterRead !== false;
+  const singleUse = letter.burnAfterRead === true;
   if (singleUse && secret.claimedAt) {
     return sendJson(
       res,

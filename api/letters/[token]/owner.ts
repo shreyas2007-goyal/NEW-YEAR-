@@ -44,7 +44,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         expiresAt: record.letter.expiresAt,
         requiresPin: record.secret.requiresPin,
         failedAttempts: record.secret.failedAttempts,
-        burned: Boolean(record.secret.claimedAt && record.letter.burnAfterRead !== false),
+        burned: Boolean(record.secret.claimedAt && record.letter.burnAfterRead === true),
       },
       NO_CACHE
     );

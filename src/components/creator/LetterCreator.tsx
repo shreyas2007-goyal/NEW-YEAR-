@@ -1181,14 +1181,14 @@ export function LetterCreator({
               <label className="flex items-start gap-2.5 cursor-pointer text-xs text-[#F7EBD5]">
                 <input
                   type="checkbox"
-                  checked={draft.burnAfterRead !== false}
+                  checked={draft.burnAfterRead === true}
                   onChange={(e) => updateDraft('burnAfterRead', e.target.checked)}
                   className="accent-[#D6AD62] w-4 h-4 mt-0.5 shrink-0"
                 />
                 <span>
-                  One-time self-destruct link <span className="text-[#D6AD62]">(Recommended)</span>
+                  One-time self-destruct link <span className="text-[#F7EBD5]/50">(Optional)</span>
                   <span className="block text-[11px] text-[#F7EBD5]/55 mt-0.5">
-                    Locks immediately after your receiver unlocks it once, and deletes permanently after reading.
+                    Leave off so your receiver can reopen their personal link anytime (still name-locked). Turn on to lock after a single opening.
                   </span>
                 </span>
               </label>
@@ -1578,7 +1578,7 @@ export function LetterCreator({
                 Ready to Seal Your Letter?
               </p>
               <p className="text-sm text-[#F7EBD5]/65 mb-6 leading-relaxed">
-                Save your letter and get a private one-time link and QR card to send on WhatsApp or anywhere else. Your draft clears from this device automatically once sealed.
+                Save your letter and get a private personal link and QR card to send on WhatsApp or anywhere else. Your draft clears from this device automatically once sealed.
               </p>
               <button
                 type="button"

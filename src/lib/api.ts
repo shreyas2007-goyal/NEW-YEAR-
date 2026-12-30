@@ -53,7 +53,7 @@ export async function createPublishedLetter(draft: LetterDraft): Promise<Created
     voicePreset: draft.voicePreset || undefined,
     pinEnabled: draft.pinEnabled,
     pinCode: draft.pinEnabled ? draft.pinCode : undefined,
-    burnAfterRead: draft.burnAfterRead !== false,
+    burnAfterRead: draft.burnAfterRead === true,
     expiresInDays: draft.expiresInDays,
     photos: draft.photos
       .filter((p) => Boolean(p.mediaId))

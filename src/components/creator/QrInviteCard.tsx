@@ -76,7 +76,11 @@ export function QrInviteCard({
   };
 
   const handleWhatsApp = () => {
-    const text = `I wrote a private New Year letter for you for 2027.\n\nOpen this link and enter your name to read it (one-time private link):\n${created.shareUrl}`;
+    const note =
+      created.burnAfterRead === true
+        ? 'one-time private link'
+        : 'personal private link';
+    const text = `I wrote a private New Year letter for you for 2027.\n\nOpen this link and enter your name to read it (${note}):\n${created.shareUrl}`;
     setAttemptedShare(true);
     setPromptDismissed(false);
     onStateChange?.({ attemptedShare: true });
@@ -92,7 +96,10 @@ export function QrInviteCard({
     try {
       await navigator.share({
         title: 'A Letter to 2027',
-        text: `A private one-time New Year 2027 letter for ${receiverName}.`,
+        text:
+          created.burnAfterRead === true
+            ? `A private one-time New Year 2027 letter for ${receiverName}.`
+            : `A private New Year 2027 letter for ${receiverName}.`,
         url: created.shareUrl,
       });
       setAttemptedShare(true);
@@ -129,7 +136,7 @@ export function QrInviteCard({
         <div className="inline-flex items-center gap-2 px-3 py-1 border border-[#D6AD62]/30 bg-[#D6AD62]/10 text-[10px] uppercase tracking-[0.26em] text-[#D6AD62] mb-5">
           <ShieldCheck className="w-3.5 h-3.5" />
           <span>
-            {created.burnAfterRead !== false ? 'One-Time Link · Name-Locked' : 'Name-Locked'} ·{' '}
+            {created.burnAfterRead === true ? 'One-Time Link · Name-Locked' : 'Personal Link · Name-Locked'} ·{' '}
             {created.sealCode}
           </span>
         </div>
@@ -176,10 +183,10 @@ export function QrInviteCard({
 
         <p className="mt-4 text-[11px] text-[#F7EBD5]/50 leading-relaxed">
           Your draft text and photos are already cleared from the editor. This QR stays safely saved
-          if you switch apps until you confirm you sent it (auto-clears after 24h or once opened).{' '}
-          {created.burnAfterRead !== false
-            ? 'The link locks immediately after your receiver unlocks it once.'
-            : 'Letter content stays hidden until the receiver name matches.'}{' '}
+          if you switch apps until you confirm you sent it (auto-clears after 24h).{' '}
+          {created.burnAfterRead === true
+            ? 'This link locks immediately after your receiver unlocks it once.'
+            : 'Your receiver can reopen this personal link anytime using their name.'}{' '}
           <span className="text-[#D6AD62]">
             {created.storageMode === 'postgres' || created.storageMode === 'firebase' ? 'Cloud' : 'Local'}
           </span>

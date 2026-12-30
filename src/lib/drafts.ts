@@ -30,7 +30,7 @@ export const EMPTY_DRAFT: LetterDraft = {
   scrapbook: [],
   pinEnabled: false,
   pinCode: '',
-  burnAfterRead: true,
+  burnAfterRead: false,
   expiresInDays: 90,
   updatedAt: new Date().toISOString(),
 };

@@ -204,7 +204,7 @@ async function getPg(): Promise<NeonQueryFunction<false, false> | null> {
           voice_preset JSONB,
           photos JSONB NOT NULL DEFAULT '[]'::jsonb,
           scrapbook JSONB NOT NULL DEFAULT '[]'::jsonb,
-          burn_after_read BOOLEAN NOT NULL DEFAULT TRUE,
+          burn_after_read BOOLEAN NOT NULL DEFAULT FALSE,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           expires_at TIMESTAMPTZ
         )
@@ -306,7 +306,7 @@ export async function saveLetterRecord(
         ${letter.voicePreset ? JSON.stringify(letter.voicePreset) : null}::jsonb,
         ${JSON.stringify(letter.photos)}::jsonb,
         ${JSON.stringify(letter.scrapbook)}::jsonb,
-        ${letter.burnAfterRead !== false},
+        ${letter.burnAfterRead === true},
         ${letter.createdAt}::timestamptz,
         ${letter.expiresAt}::timestamptz
       )
@@ -442,7 +442,7 @@ export async function findLetterByTokenHash(
       voicePreset: parseJsonField<StoredLetterDoc['voicePreset']>(r.voice_preset, null),
       photos: parseJsonField<SanitizedPhotoInput[]>(r.photos, []),
       scrapbook: parseJsonField<SanitizedScrapbookInput[]>(r.scrapbook, []),
-      burnAfterRead: r.burn_after_read !== false,
+      burnAfterRead: r.burn_after_read === true,
       createdAt: toIsoOrNull(r.created_at) || new Date().toISOString(),
       expiresAt: toIsoOrNull(r.expires_at),
     };

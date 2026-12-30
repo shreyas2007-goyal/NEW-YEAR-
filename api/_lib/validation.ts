@@ -241,7 +241,7 @@ export function validateCreateLetter(raw: unknown): { ok: true; data: CreateLett
     };
   }
 
-  const burnAfterRead = obj.burnAfterRead !== false;
+  const burnAfterRead = obj.burnAfterRead === true;
 
   return {
     ok: true,

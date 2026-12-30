@@ -37,7 +37,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     await deleteLetterRecord(record.letter.letterId, expectedTokenHash);
     return sendJson(res, 410, { error: 'This private letter has expired and been deleted.' });
   }
-  if (record.letter.burnAfterRead !== false && record.secret.activeSessionIdHash) {
+  if (record.letter.burnAfterRead === true && record.secret.activeSessionIdHash) {
     if (!payload.sid || !safeEqualHex(hashToken(payload.sid), record.secret.activeSessionIdHash)) {
       return sendJson(res, 403, { error: 'This private media is locked to the original reader session.' });
     }
