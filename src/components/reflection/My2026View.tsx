@@ -66,8 +66,8 @@ export function My2026View() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-      <div className="text-center max-w-2xl mx-auto mb-12">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-16">
+      <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-12">
         <p className="text-[11px] uppercase tracking-[0.3em] text-[#D6AD62] mb-3">
           Year in Review
         </p>

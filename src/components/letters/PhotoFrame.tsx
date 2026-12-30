@@ -235,7 +235,7 @@ export function PhotoFrame({
         style={styleTilt}
         className={`mx-auto max-w-[310px] flex flex-col items-center ${interactiveCls}`}
       >
-        <div className="relative w-[280px] h-[260px] flex items-center justify-center">
+        <div className="relative w-full max-w-[280px] aspect-[280/260] flex items-center justify-center">
           <svg
             viewBox="0 0 280 260"
             className="w-full h-full drop-shadow-[0_14px_30px_rgba(84,43,61,0.45)]"

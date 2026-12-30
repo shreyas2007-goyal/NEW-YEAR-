@@ -122,8 +122,8 @@ export function MemoriesGalleryView({ onUseTheme, onUseFrame }: MemoriesGalleryV
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-      <div className="text-center max-w-2xl mx-auto mb-10">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-16">
+      <div className="text-center max-w-2xl mx-auto mb-6 sm:mb-10">
         <p className="text-[11px] uppercase tracking-[0.3em] text-[#D6AD62] mb-3">
           Browse
         </p>
@@ -136,7 +136,7 @@ export function MemoriesGalleryView({ onUseTheme, onUseFrame }: MemoriesGalleryV
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto pb-3 mb-9">
+      <div className="flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-6 sm:mb-9">
         {GALLERY_SECTIONS.map((sec) => (
           <button
             key={sec.id}

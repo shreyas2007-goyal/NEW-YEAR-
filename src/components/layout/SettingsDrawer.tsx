@@ -108,7 +108,7 @@ export function SettingsDrawer({ onReplayIntro }: SettingsDrawerProps) {
                     type="button"
                     onClick={toggleMute}
                     aria-label={isMuted ? 'Unmute' : 'Mute'}
-                    className="text-[#D6AD62] cursor-pointer"
+                    className="p-2 -ml-2 rounded-full text-[#D6AD62] cursor-pointer"
                   >
                     {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                   </button>

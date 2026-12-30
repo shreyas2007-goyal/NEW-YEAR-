@@ -32,8 +32,8 @@ export function ExploreLettersPage({
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-      <div className="text-center max-w-2xl mx-auto mb-10">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-16">
+      <div className="text-center max-w-2xl mx-auto mb-6 sm:mb-10">
         <p className="text-[11px] uppercase tracking-[0.3em] text-[#D6AD62] mb-3">
           Read Examples
         </p>
@@ -46,7 +46,7 @@ export function ExploreLettersPage({
       </div>
 
       {/* Category Selector */}
-      <div className="flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto pb-3 mb-8">
+      <div className="flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-5 sm:mb-8">
         {LETTER_CATEGORIES.map((cat) => (
           <button
             key={cat.id}
@@ -78,7 +78,7 @@ export function ExploreLettersPage({
               type="button"
               onClick={() => setThemeOverride(t.id)}
               title={t.name}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] border cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 min-w-[36px] min-h-[34px] px-2.5 py-1.5 rounded-lg text-[10px] uppercase tracking-[0.14em] border cursor-pointer ${
                 displayedLetter.themeId === t.id
                   ? 'border-[#D6AD62] bg-[#D6AD62]/15 text-[#F7EBD5]'
                   : 'border-[#F7EBD5]/14 text-[#F7EBD5]/62 hover:border-[#D6AD62]/45'

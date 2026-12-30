@@ -678,10 +678,14 @@ export function OpeningExperience({
                         setPhase(step);
                       }
                     }}
-                    className={`h-[2.5px] rounded-full transition-all cursor-pointer ${
-                      active ? 'w-11 bg-[#D6AD62]' : 'w-5 bg-[#F7EBD5]/24 hover:bg-[#D6AD62]/65'
-                    }`}
-                  />
+                    className="py-3 px-1 cursor-pointer group"
+                  >
+                    <span
+                      className={`block h-[2.5px] rounded-full transition-all ${
+                        active ? 'w-11 bg-[#D6AD62]' : 'w-5 bg-[#F7EBD5]/28 group-hover:bg-[#D6AD62]/65'
+                      }`}
+                    />
+                  </button>
                 );
               })}
             </div>

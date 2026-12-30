@@ -336,6 +336,13 @@ body {
 
 :focus-visible { outline: 1.5px solid #D6AD62; outline-offset: 2px; }
 .pb-safe { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .gold-shimmer-text, .ambient-orb-gold, .ambient-orb-rose, .ambient-orb-navy, .vinyl-spin, .eq-bar, .petal-drift, .animate-float-slow {

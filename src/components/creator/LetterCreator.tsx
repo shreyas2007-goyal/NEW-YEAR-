@@ -498,9 +498,9 @@ export function LetterCreator({
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-16">
       {/* Header */}
-      <div className="text-center max-w-2xl mx-auto mb-10">
+      <div className="text-center max-w-2xl mx-auto mb-6 sm:mb-10">
         <p className="text-[11px] uppercase tracking-[0.3em] text-[#D6AD62] mb-3">
           Write &amp; Share
         </p>
@@ -512,13 +512,21 @@ export function LetterCreator({
         </p>
       </div>
 
-      {/* Studio Tabs */}
-      <div className="flex flex-wrap items-center justify-center gap-2 pb-6 mb-8">
+      {/* Studio Tabs — 2×2 compact grid on mobile, inline pill row on desktop */}
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2 pb-4 sm:pb-6 mb-6 sm:mb-8">
         {[
-          { id: 'write', label: '1. Compose & Voice' },
-          { id: 'photos', label: `2. Photos & Scrapbook (${draft.photos.length + draft.scrapbook.length})` },
-          { id: 'preview', label: '3. Preview Envelope' },
-          { id: 'qr', label: created ? '4. Your QR Invite ✓' : '4. Generate QR' },
+          { id: 'write', label: '1. Compose & Voice', short: '1. Write & Voice' },
+          {
+            id: 'photos',
+            label: `2. Photos & Scrapbook (${draft.photos.length + draft.scrapbook.length})`,
+            short: `2. Photos (${draft.photos.length + draft.scrapbook.length})`,
+          },
+          { id: 'preview', label: '3. Preview Envelope', short: '3. Preview' },
+          {
+            id: 'qr',
+            label: created ? '4. Your QR Invite ✓' : '4. Generate QR',
+            short: created ? '4. QR Invite ✓' : '4. QR Code',
+          },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -527,13 +535,14 @@ export function LetterCreator({
               // Keep pendingShare safely stored when switching tabs so user never loses an unshared link
               setActiveTab(tab.id as typeof activeTab);
             }}
-            className={`rounded-full px-5 py-2 text-xs uppercase tracking-[0.16em] border transition-all cursor-pointer ${
+            className={`rounded-full px-3.5 sm:px-5 py-2.5 sm:py-2 text-[11px] sm:text-xs uppercase tracking-[0.14em] sm:tracking-[0.16em] border transition-all cursor-pointer whitespace-nowrap ${
               activeTab === tab.id
                 ? 'border-[#D6AD62] bg-[#D6AD62] text-[#080A12] font-medium shadow-[0_6px_22px_rgba(214,173,98,0.28)]'
                 : 'border-[#F7EBD5]/16 bg-[#0B1120]/60 text-[#F7EBD5]/76 hover:border-[#D6AD62]/55 hover:text-[#F7EBD5]'
             }`}
           >
-            {tab.label}
+            <span className="sm:hidden">{tab.short}</span>
+            <span className="hidden sm:inline">{tab.label}</span>
           </button>
         ))}
       </div>
@@ -692,7 +701,7 @@ export function LetterCreator({
 
               {showTemplates && (
                 <>
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
                     {OCCASION_GROUPS.map((grp) => (
                       <button
                         key={grp.id}

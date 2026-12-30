@@ -173,7 +173,7 @@ export function HomePage({
           <FireworksCanvas mode="interactive" showControls transparent />
 
           {/* Headline dives forward in 3D space as you scroll */}
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center z-10 pb-40 sm:pb-36">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-5 sm:px-6 text-center z-10 pt-16 pb-[176px] sm:pt-0 sm:pb-40">
             <motion.div
               style={
                 reducedMotion
@@ -192,7 +192,7 @@ export function HomePage({
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.9 }}
-                className="inline-flex items-center gap-2 rounded-full border border-[#D6AD62]/45 bg-[#060810]/55 backdrop-blur-md px-4 py-1.5 text-[10px] uppercase tracking-[0.3em] text-[#E9CF98]"
+                className="inline-flex items-center gap-2 rounded-full border border-[#D6AD62]/45 bg-[#060810]/55 backdrop-blur-md px-3.5 sm:px-4 py-1 sm:py-1.5 text-[10px] uppercase tracking-[0.26em] sm:tracking-[0.3em] text-[#E9CF98]"
               >
                 <Sparkles className="w-3 h-3 text-[#D6AD62]" />
                 <span>
@@ -204,7 +204,7 @@ export function HomePage({
                 initial={{ opacity: 0, y: 20, filter: 'blur(6px)' }}
                 animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                 transition={{ duration: 1.05, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                className="mt-6 font-editorial text-6xl sm:text-8xl md:text-[110px] leading-[0.94] font-light tracking-tight drop-shadow-[0_14px_42px_rgba(6,8,16,0.92)]"
+                className="mt-4 sm:mt-6 font-editorial text-[46px] sm:text-8xl md:text-[110px] leading-[0.94] font-light tracking-tight drop-shadow-[0_14px_42px_rgba(6,8,16,0.92)]"
               >
                 <span className="text-[#F7EBD5]">2027</span>{' '}
                 <span className="italic gold-shimmer-text">is yours</span>
@@ -216,7 +216,7 @@ export function HomePage({
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.9, delay: 0.38 }}
-                className="mt-6 max-w-lg font-editorial italic text-xl sm:text-2xl text-[#F7EBD5]/85 drop-shadow-[0_4px_20px_rgba(6,8,16,0.95)]"
+                className="mt-4 sm:mt-6 max-w-xs sm:max-w-lg font-editorial italic text-lg sm:text-2xl text-[#F7EBD5]/85 drop-shadow-[0_4px_20px_rgba(6,8,16,0.95)]"
               >
                 Tap anywhere for fireworks. Scroll to fly into 2027.
               </motion.p>
@@ -225,12 +225,12 @@ export function HomePage({
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.85, delay: 0.56 }}
-                className="pointer-events-auto mt-9 flex flex-wrap items-center justify-center gap-3.5"
+                className="pointer-events-auto mt-6 sm:mt-9 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5"
               >
                 <button
                   type="button"
                   onClick={() => onNavigate('create')}
-                  className="btn-gold-foil rounded-full inline-flex items-center gap-2.5 px-7 py-3.5 text-xs font-medium uppercase tracking-[0.22em] cursor-pointer"
+                  className="btn-gold-foil rounded-full inline-flex items-center gap-2 px-6 py-3 sm:px-7 sm:py-3.5 text-[11px] sm:text-xs font-medium uppercase tracking-[0.2em] sm:tracking-[0.22em] cursor-pointer"
                 >
                   <PenLine className="w-3.5 h-3.5" />
                   <span>Write a Letter</span>
@@ -238,18 +238,18 @@ export function HomePage({
                 <button
                   type="button"
                   onClick={onReplayIntro}
-                  className="rounded-full inline-flex items-center gap-2 px-6 py-3.5 border border-[#D6AD62]/45 bg-[#060810]/60 backdrop-blur-md text-xs uppercase tracking-[0.2em] text-[#F7EBD5] hover:bg-[#D6AD62]/15 transition-colors cursor-pointer"
+                  className="rounded-full inline-flex items-center gap-2 px-5 py-3 sm:px-6 sm:py-3.5 border border-[#D6AD62]/45 bg-[#060810]/60 backdrop-blur-md text-[11px] sm:text-xs uppercase tracking-[0.18em] sm:tracking-[0.2em] text-[#F7EBD5] hover:bg-[#D6AD62]/15 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-[#D6AD62]" />
                   <span>Replay Intro</span>
                 </button>
               </motion.div>
 
-              {/* Scroll Depth Cue cleanly placed beneath CTAs — zero overlap with firework controls */}
+              {/* Scroll Depth Cue cleanly placed beneath CTAs — hidden on very short phones to avoid clutter */}
               {!reducedMotion && (
                 <motion.div
                   style={{ opacity: heroCueOpacity }}
-                  className="mt-9 flex flex-col items-center gap-2"
+                  className="hidden sm:flex mt-8 flex-col items-center gap-2"
                 >
                   <span className="text-[10px] uppercase tracking-[0.32em] text-[#E9CF98]/80">
                     Scroll to Enter 2027
@@ -274,15 +274,15 @@ export function HomePage({
           className={`${
             reducedMotion
               ? 'mx-auto max-w-5xl px-6 text-center'
-              : 'sticky top-0 h-[100svh] flex flex-col items-center justify-center px-6 overflow-hidden scene-3d-root'
+              : 'sticky top-0 h-[100svh] flex flex-col items-center justify-center px-5 sm:px-6 pt-16 pb-20 sm:pt-0 sm:pb-0 overflow-hidden scene-3d-root'
           }`}
         >
-          <p className="text-[11px] uppercase tracking-[0.34em] text-[#D6AD62]/90 mb-4 z-10">
+          <p className="text-[11px] uppercase tracking-[0.34em] text-[#D6AD62]/90 mb-3 sm:mb-4 z-10">
             Midnight Passage
           </p>
 
           {/* 3D Flip Stage: 2026 leans back into shadow, 2027 rises forward in gold */}
-          <div className="relative flex items-center justify-center w-full max-w-4xl h-44 sm:h-60 preserve-3d">
+          <div className="relative flex items-center justify-center w-full max-w-4xl h-32 sm:h-60 preserve-3d">
             {!reducedMotion && (
               <motion.span
                 style={{
@@ -317,8 +317,8 @@ export function HomePage({
             </motion.h2>
           </div>
 
-          {/* Floating depth-layered story notes */}
-          <div className="relative w-full max-w-5xl mt-10 grid grid-cols-1 md:grid-cols-3 gap-5 z-10">
+          {/* Floating depth-layered story notes: single crisp morphing slot on mobile, 3-up parallax deck on desktop */}
+          <div className="relative w-full max-w-5xl mt-6 sm:mt-10 min-h-[144px] md:min-h-0 md:grid md:grid-cols-3 md:gap-5 z-10">
             {[
               {
                 tag: '01 · Remember',
@@ -342,12 +342,14 @@ export function HomePage({
               <motion.div
                 key={item.tag}
                 style={item.style}
-                className={`velvet-surface rounded-3xl p-6 text-left will-change-transform ${item.z}`}
+                className={`velvet-surface rounded-3xl p-5 sm:p-6 text-left will-change-transform ${
+                  reducedMotion ? 'mb-3 md:mb-0' : 'absolute inset-x-0 top-0 md:static'
+                } ${item.z}`}
               >
                 <p className="text-[10px] font-mono uppercase tracking-[0.26em] text-[#D6AD62]">
                   {item.tag}
                 </p>
-                <p className="mt-2.5 font-editorial italic text-xl sm:text-2xl text-[#F7EBD5]/92 leading-snug">
+                <p className="mt-2 font-editorial italic text-xl sm:text-2xl text-[#F7EBD5]/94 leading-snug">
                   {item.text}
                 </p>
               </motion.div>
@@ -558,17 +560,17 @@ export function HomePage({
       <section
         id="ch-private"
         ref={privateRef}
-        className={`relative z-10 ${reducedMotion ? 'py-24' : 'h-[165svh]'}`}
+        className={`relative z-10 ${reducedMotion ? 'py-20' : 'py-20 lg:py-0 lg:h-[165svh]'}`}
       >
         <div
           className={`${
             reducedMotion
               ? 'mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-14 items-center'
-              : 'sticky top-0 h-[100svh] flex items-center px-4 sm:px-6 lg:px-8 overflow-hidden scene-3d-root'
+              : 'lg:sticky lg:top-0 lg:h-[100svh] flex items-center px-4 sm:px-6 lg:px-8 overflow-x-clip scene-3d-root'
           }`}
         >
-          <div className="mx-auto max-w-6xl w-full grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            <div className="lg:col-span-5 space-y-6 text-center lg:text-left">
+          <div className="mx-auto max-w-6xl w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            <div className="lg:col-span-5 space-y-5 text-center lg:text-left rounded-3xl bg-[#060810]/52 backdrop-blur-[2px] p-5 sm:p-0 sm:bg-transparent sm:backdrop-blur-none">
               <p className="text-[11px] uppercase tracking-[0.3em] text-[#D9A4AC]">
                 Just For Them
               </p>
@@ -599,8 +601,8 @@ export function HomePage({
             </div>
 
             {/* 3D Spreading Polaroid Fan + Central QR Card */}
-            <div className="lg:col-span-7 flex items-center justify-center py-6">
-              <div className="relative w-full max-w-[480px] h-[350px] sm:h-[380px] flex items-center justify-center preserve-3d">
+            <div className="lg:col-span-7 flex items-center justify-center py-4 lg:py-6">
+              <div className="relative w-full max-w-[340px] sm:max-w-[480px] h-[290px] sm:h-[380px] flex items-center justify-center preserve-3d scale-[0.82] sm:scale-100 origin-center">
                 {/* Left Polaroid fans outward in 3D */}
                 <motion.div
                   style={

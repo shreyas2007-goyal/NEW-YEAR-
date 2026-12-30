@@ -131,36 +131,47 @@ export function Navbar({ activeRoute, onNavigate }: NavbarProps) {
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Drawer — floating overlay so opening menu never pushes page content down */}
       <AnimatePresence>
         {mobileOpen && (
-          <motion.nav
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="lg:hidden mx-4 mt-2 rounded-2xl velvet-surface overflow-hidden"
-            aria-label="Mobile navigation"
-          >
-            <div className="p-2 flex flex-col gap-1">
-              {NAV_ITEMS.map((item) => {
-                const active = activeRoute === item.route;
-                return (
-                  <button
-                    key={item.route}
-                    type="button"
-                    onClick={() => handleNav(item.route)}
-                    className={`rounded-xl px-4 py-3 text-left text-xs uppercase tracking-[0.2em] cursor-pointer ${
-                      active
-                        ? 'bg-[#D6AD62]/18 text-[#D6AD62]'
-                        : 'text-[#F7EBD5]/84 hover:bg-white/5'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </motion.nav>
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileOpen(false)}
+              className="lg:hidden fixed inset-0 top-[56px] bg-[#060810]/60 backdrop-blur-[2px] z-30"
+              aria-hidden="true"
+            />
+            <motion.nav
+              initial={{ opacity: 0, y: -8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={{ duration: 0.2 }}
+              className="lg:hidden absolute inset-x-4 top-full mt-2 z-40 rounded-2xl border border-[#D6AD62]/30 bg-[#0A0F1D]/96 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.82)] overflow-hidden"
+              aria-label="Mobile navigation"
+            >
+              <div className="p-2 flex flex-col gap-1">
+                {NAV_ITEMS.map((item) => {
+                  const active = activeRoute === item.route;
+                  return (
+                    <button
+                      key={item.route}
+                      type="button"
+                      onClick={() => handleNav(item.route)}
+                      className={`rounded-xl px-4 py-3 text-left text-xs uppercase tracking-[0.2em] cursor-pointer ${
+                        active
+                          ? 'bg-[#D6AD62]/20 text-[#D6AD62] font-medium'
+                          : 'text-[#F7EBD5]/88 hover:bg-white/5'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.nav>
+          </>
         )}
       </AnimatePresence>
     </header>

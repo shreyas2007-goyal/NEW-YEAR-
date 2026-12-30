@@ -85,7 +85,7 @@ export function EnvelopeStage({
   const flapFoilLine = 'M 14 10 L 486 10 L 262 178 Q 250 187 238 178 Z';
 
   return (
-    <div className="relative w-full py-8 sm:py-14">
+    <div className="relative w-full py-4 sm:py-14">
       {/* Warm candlelit halo behind envelope / letter */}
       <div
         aria-hidden="true"
@@ -299,7 +299,7 @@ export function EnvelopeStage({
                 {/* Scalloped Postage Stamp (HTML crisp typography) */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-4 right-4 sm:top-5 sm:right-5 w-12 h-15 flex flex-col items-center justify-center border border-dashed rounded-[2px] shadow-md"
+                  className="pointer-events-none absolute top-3 right-3 sm:top-5 sm:right-5 w-10 h-12 sm:w-12 sm:h-15 flex flex-col items-center justify-center border border-dashed rounded-[2px] shadow-md"
                   style={{
                     zIndex: 5,
                     backgroundColor: theme.stampBg,
@@ -307,26 +307,26 @@ export function EnvelopeStage({
                     color: theme.stampInk,
                   }}
                 >
-                  <span className="text-[7px] tracking-[0.2em] uppercase">JAN 1</span>
-                  <span className="text-sm leading-none my-1">✦</span>
-                  <span className="font-engraved text-[9px] font-semibold">2027</span>
+                  <span className="text-[6px] sm:text-[7px] tracking-[0.2em] uppercase">JAN 1</span>
+                  <span className="text-xs sm:text-sm leading-none my-0.5 sm:my-1">✦</span>
+                  <span className="font-engraved text-[8px] sm:text-[9px] font-semibold">2027</span>
                 </div>
 
                 {/* Engraved Address Plaque on Lower Front Pocket */}
                 <div
-                  className="pointer-events-none absolute inset-x-0 bottom-5 sm:bottom-6 px-8 text-center"
+                  className="pointer-events-none absolute inset-x-0 bottom-3 sm:bottom-6 px-6 sm:px-8 text-center"
                   style={{ zIndex: 5, color: theme.envelopeInk }}
                 >
-                  <p className="text-[9px] uppercase tracking-[0.3em] opacity-65">
+                  <p className="text-[8px] sm:text-[9px] uppercase tracking-[0.3em] opacity-65">
                     For
                   </p>
                   <p
-                    className="text-3xl sm:text-[38px] italic font-normal leading-tight mt-0.5 truncate drop-shadow-[0_2px_8px_rgba(0,0,0,0.3)]"
+                    className="text-2xl sm:text-[38px] italic font-normal leading-tight mt-0.5 truncate drop-shadow-[0_2px_8px_rgba(0,0,0,0.3)]"
                     style={{ fontFamily: theme.headingFont }}
                   >
                     {letter.receiverName || 'Someone Special'}
                   </p>
-                  <p className="text-[11px] tracking-[0.22em] opacity-65 mt-1 truncate">
+                  <p className="text-[10px] sm:text-[11px] tracking-[0.2em] opacity-65 mt-0.5 sm:mt-1 truncate">
                     from {letter.senderName || 'midnight desk'}
                   </p>
                 </div>
@@ -369,7 +369,7 @@ export function EnvelopeStage({
 
                 {/* Embossed Wax Seal Button seated right on the curved flap tongue */}
                 <div
-                  className="absolute left-1/2 top-[57%] -translate-x-1/2 -translate-y-1/2"
+                  className="absolute left-1/2 top-[53%] sm:top-[57%] -translate-x-1/2 -translate-y-1/2 scale-[0.72] sm:scale-100 origin-center"
                   style={{ zIndex: 8 }}
                 >
                   <WaxSeal
@@ -384,7 +384,7 @@ export function EnvelopeStage({
               </div>
             </div>
 
-            <div className="mt-12 text-center">
+            <div className="mt-7 sm:mt-12 text-center">
               <button
                 type="button"
                 onClick={handleOpen}

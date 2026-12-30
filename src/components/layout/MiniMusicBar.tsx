@@ -28,7 +28,7 @@ export function MiniMusicBar({ onOpenLibrary }: MiniMusicBarProps) {
 
   return (
     <div className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[min(680px,92vw)] z-30 pb-safe pointer-events-none">
-      <div className="pointer-events-auto rounded-full velvet-surface overflow-hidden px-4 sm:px-5 h-14 flex items-center justify-between gap-3 relative">
+      <div className="pointer-events-auto rounded-full velvet-surface overflow-hidden pl-3 pr-2 sm:px-5 h-14 flex items-center justify-between gap-2 sm:gap-3 relative">
         {/* Progress bar hairline tucked along bottom */}
         <div
           role="slider"
@@ -78,7 +78,7 @@ export function MiniMusicBar({ onOpenLibrary }: MiniMusicBarProps) {
           </div>
         </button>
 
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
           <span className="hidden md:inline text-[10px] font-mono text-[#F7EBD5]/48 mr-1.5">
             {formatDuration(currentTime)}
           </span>
@@ -86,7 +86,7 @@ export function MiniMusicBar({ onOpenLibrary }: MiniMusicBarProps) {
             type="button"
             onClick={prevTrack}
             aria-label="Previous track"
-            className="p-1.5 text-[#F7EBD5]/70 hover:text-[#D6AD62] cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#F7EBD5]/75 hover:text-[#D6AD62] cursor-pointer"
           >
             <SkipBack className="w-3.5 h-3.5" />
           </button>
@@ -94,7 +94,7 @@ export function MiniMusicBar({ onOpenLibrary }: MiniMusicBarProps) {
             type="button"
             onClick={() => void togglePlay()}
             aria-label={isPlaying ? 'Pause music' : 'Play music'}
-            className="btn-gold-foil w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+            className="btn-gold-foil w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
           >
             {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
           </button>
@@ -102,7 +102,7 @@ export function MiniMusicBar({ onOpenLibrary }: MiniMusicBarProps) {
             type="button"
             onClick={nextTrack}
             aria-label="Next track"
-            className="p-1.5 text-[#F7EBD5]/70 hover:text-[#D6AD62] cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#F7EBD5]/75 hover:text-[#D6AD62] cursor-pointer"
           >
             <SkipForward className="w-3.5 h-3.5" />
           </button>
@@ -110,7 +110,7 @@ export function MiniMusicBar({ onOpenLibrary }: MiniMusicBarProps) {
             type="button"
             onClick={toggleMute}
             aria-label={isMuted ? 'Unmute' : 'Mute'}
-            className="p-1.5 text-[#F7EBD5]/70 hover:text-[#D6AD62] cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[#F7EBD5]/75 hover:text-[#D6AD62] cursor-pointer"
           >
             {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
           </button>
