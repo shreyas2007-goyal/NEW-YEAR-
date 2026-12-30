@@ -182,11 +182,10 @@ export function QrInviteCard({
         </p>
 
         <p className="mt-4 text-[11px] text-[#F7EBD5]/50 leading-relaxed">
-          Your draft text and photos are already cleared from the editor. This QR stays safely saved
-          if you switch apps until you confirm you sent it (auto-clears after 24h).{' '}
+          Your draft text and photos are already cleared from the editor.{' '}
           {created.burnAfterRead === true
             ? 'This link locks immediately after your receiver unlocks it once.'
-            : 'Your receiver can reopen this personal link anytime using their name.'}{' '}
+            : 'Don’t open this link yourself (use Tab 3 to preview). Once your receiver opens it, it saves onto their device so they can reopen it anytime, and deletes from our server.'}{' '}
           <span className="text-[#D6AD62]">
             {created.storageMode === 'postgres' || created.storageMode === 'firebase' ? 'Cloud' : 'Local'}
           </span>

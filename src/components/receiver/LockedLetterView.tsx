@@ -1,9 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Lock, Sparkles, KeyRound, PenLine, ArrowRight, Trash2 } from 'lucide-react';
+import { Lock, Sparkles, KeyRound, PenLine, ArrowRight, Trash2, Smartphone } from 'lucide-react';
 import type { LetterData, PublishedLetterMeta } from '../../types';
 import { LETTER_THEMES } from '../../data/themes';
 import { burnLetterNow, fetchLetterMeta, verifyAndUnlockLetter } from '../../lib/api';
+import {
+  hydrateLocalLetterUrls,
+  loadReceivedLetterFromDevice,
+  saveReceivedLetterToDevice,
+  verifyLocalReceivedLetter,
+  type SavedReceivedLetterRecord,
+} from '../../lib/receivedLetterStorage';
 import { WaxSeal } from '../letters/WaxSeal';
 import { EnvelopeStage } from '../letters/EnvelopeStage';
 import { OpeningExperience } from '../cinema/OpeningExperience';
@@ -33,23 +40,54 @@ export function LockedLetterView({
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [unlockedLetter, setUnlockedLetter] = useState<LetterData | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [localRecord, setLocalRecord] = useState<SavedReceivedLetterRecord | null>(null);
+  const [savedOnDevice, setSavedOnDevice] = useState(false);
+  const [serverDeleted, setServerDeleted] = useState(false);
   const [burning, setBurning] = useState(false);
   const [showSenderGreeting, setShowSenderGreeting] = useState(false);
   const [showPhotoIntro, setShowPhotoIntro] = useState(false);
   const [envelopeOpened, setEnvelopeOpened] = useState(false);
+  const localObjectUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const u of localObjectUrlsRef.current) {
+        URL.revokeObjectURL(u);
+      }
+      localObjectUrlsRef.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setFatalError(null);
-    fetchLetterMeta(token)
-      .then((data) => {
-        if (!active) return;
-        setMeta(data);
-        if (data.expired) {
-          setFatalError('This letter link has expired.');
-        }
-      })
+    setLocalRecord(null);
+    setSavedOnDevice(false);
+    setServerDeleted(false);
+
+    (async () => {
+      // 1. Always check this receiver's own device storage FIRST so saved personal links
+      //    open instantaneously and unlimited times (even after server copy is wiped!).
+      const existingLocal = await loadReceivedLetterFromDevice(token);
+      if (!active) return;
+      if (existingLocal) {
+        setLocalRecord(existingLocal);
+        setMeta(existingLocal.meta);
+        setSavedOnDevice(true);
+        setServerDeleted(true);
+        setLoading(false);
+        return;
+      }
+
+      // 2. Otherwise fetch non-sensitive lock metadata from the server for first delivery.
+      const data = await fetchLetterMeta(token);
+      if (!active) return;
+      setMeta(data);
+      if (data.expired) {
+        setFatalError('This letter link has expired.');
+      }
+    })()
       .catch((err) => {
         if (!active) return;
         setFatalError(err instanceof Error ? err.message : 'This letter could not be found.');
@@ -75,6 +113,40 @@ export function LockedLetterView({
     setVerifyError(null);
 
     try {
+      // A. Reopen directly from receiver's own device IndexedDB (unlimited times, zero server data!)
+      if (localRecord) {
+        const check = await verifyLocalReceivedLetter(
+          localRecord,
+          nameInput.trim(),
+          meta?.requiresPin ? pinInput.trim() : undefined
+        );
+        if (!check.ok) {
+          setVerifyError(check.error || 'Verification failed.');
+          return;
+        }
+        for (const u of localObjectUrlsRef.current) URL.revokeObjectURL(u);
+        const hydrated = hydrateLocalLetterUrls(localRecord);
+        localObjectUrlsRef.current = hydrated.objectUrls;
+        setUnlockedLetter(hydrated.letter);
+        setShowSenderGreeting(true);
+        onVerifiedGreeting?.(hydrated.letter.receiverName);
+        const hasFeaturedPhoto = Boolean(
+          hydrated.letter.photos?.[0]?.url || hydrated.letter.scrapbook?.[0]?.url
+        );
+        if (hasFeaturedPhoto) setShowPhotoIntro(true);
+        if (hydrated.letter.customAudioUrl) {
+          void playCustomUrl(
+            hydrated.letter.customAudioUrl,
+            hydrated.letter.customAudioTitle || 'Attached Song'
+          );
+        } else if (hydrated.letter.musicTrackId) {
+          void selectAndPlay(hydrated.letter.musicTrackId);
+        }
+        window.setTimeout(() => setShowSenderGreeting(false), 2600);
+        return;
+      }
+
+      // B. First-time delivery from the server
       const result = await verifyAndUnlockLetter(
         token,
         nameInput.trim(),
@@ -97,6 +169,32 @@ export function LockedLetterView({
         void selectAndPlay(result.letter.musicTrackId);
       }
       window.setTimeout(() => setShowSenderGreeting(false), 2600);
+
+      // For normal personal links (NOT one-time self-destruct):
+      // Save letter + media Blobs safely into the RECEIVER'S device, then delete from our server!
+      // That way nothing remains saved on the sender's device or our database.
+      if (meta && meta.burnAfterRead !== true) {
+        void (async () => {
+          const saved = await saveReceivedLetterToDevice({
+            token,
+            meta,
+            letter: result.letter,
+            enteredName: nameInput.trim(),
+            enteredPin: meta.requiresPin ? pinInput.trim() : undefined,
+          });
+          if (!saved) return; // Fail-safe: keep server copy intact if IndexedDB fails
+          setSavedOnDevice(true);
+          // Give any active <img>/<audio> tags a moment to finish reading signed URLs before shredding
+          await new Promise((r) => window.setTimeout(r, 1200));
+          try {
+            await burnLetterNow(token, result.accessToken);
+            setServerDeleted(true);
+            setAccessToken(null);
+          } catch {
+            // Keep working seamlessly on receiver's device
+          }
+        })();
+      }
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : 'Verification failed.');
     } finally {
@@ -239,7 +337,9 @@ export function LockedLetterView({
             <p className="mt-6 text-[11px] text-[#F7EBD5]/48">
               {meta.burnAfterRead === true
                 ? 'One-time link · Locks immediately after opening so nobody else can view it.'
-                : 'Personal link · You can open it anytime with your name.'}
+                : savedOnDevice
+                  ? 'Saved privately on your device · Open anytime with your name.'
+                  : 'Personal link · Saves onto your device once opened and clears from our server.'}
             </p>
             <div className="mt-5 pt-5 border-t border-[#F7EBD5]/10">
               <button
@@ -277,6 +377,16 @@ export function LockedLetterView({
                 <p className="mt-2 text-sm text-[#D9A4AC]">
                   {unlockedLetter.senderName} wrote this for you.
                 </p>
+              )}
+              {savedOnDevice && meta.burnAfterRead !== true && (
+                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#D6AD62]/30 bg-[#0B1120]/70 px-3.5 py-1 text-[10px] uppercase tracking-[0.16em] text-[#E9CF98]/90">
+                  <Smartphone className="w-3 h-3 text-[#D6AD62]" />
+                  <span>
+                    {serverDeleted
+                      ? 'Saved on your device · Deleted from our server'
+                      : 'Saved on your device'}
+                  </span>
+                </div>
               )}
               {(unlockedLetter.photos?.[0]?.url || unlockedLetter.scrapbook?.[0]?.url) && (
                 <button
