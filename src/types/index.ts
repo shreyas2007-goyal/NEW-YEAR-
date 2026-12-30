@@ -205,7 +205,7 @@ export interface CreatedLetterResponse {
   shareUrl: string;
   expiresAt: string | null;
   burnAfterRead?: boolean;
-  storageMode: 'firebase' | 'local-file';
+  storageMode: 'postgres' | 'firebase' | 'local-file';
 }
 
 export interface VerifiedLetterResponse {

@@ -5,10 +5,10 @@ import type {
   VerifiedLetterResponse,
 } from '../types';
 
-export async function checkApiHealth(): Promise<{ ok: boolean; storageMode: 'firebase' | 'local-file' }> {
+export async function checkApiHealth(): Promise<{ ok: boolean; storageMode: 'postgres' | 'firebase' | 'local-file' }> {
   const res = await fetch('/api/health', { cache: 'no-store' });
   if (!res.ok) throw new Error('Backend service unavailable.');
-  return (await res.json()) as { ok: boolean; storageMode: 'firebase' | 'local-file' };
+  return (await res.json()) as { ok: boolean; storageMode: 'postgres' | 'firebase' | 'local-file' };
 }
 
 export async function uploadLetterMedia(

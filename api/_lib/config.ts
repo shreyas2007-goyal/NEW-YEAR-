@@ -59,6 +59,14 @@ export function getHashSalt(): string {
   return devFallbackSalt;
 }
 
+export function isPostgresConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL?.trim() || process.env.POSTGRES_URL?.trim());
+}
+
+export function getPostgresUrl(): string {
+  return (process.env.DATABASE_URL?.trim() || process.env.POSTGRES_URL?.trim() || '');
+}
+
 export function isFirebaseConfigured(): boolean {
   if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) return true;
   return Boolean(

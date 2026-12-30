@@ -181,7 +181,7 @@ export function QrInviteCard({
             ? 'The link locks immediately after your receiver unlocks it once.'
             : 'Letter content stays hidden until the receiver name matches.'}{' '}
           <span className="text-[#D6AD62]">
-            {created.storageMode === 'firebase' ? 'Cloud' : 'Local'}
+            {created.storageMode === 'postgres' || created.storageMode === 'firebase' ? 'Cloud' : 'Local'}
           </span>
           {created.expiresAt ? ` · Expires ${new Date(created.expiresAt).toLocaleDateString()}` : ' · Never expires'}
         </p>

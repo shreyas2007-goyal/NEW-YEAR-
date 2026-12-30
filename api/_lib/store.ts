@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { APP_CONFIG, isFirebaseConfigured } from './config.js';
+import { APP_CONFIG, getPostgresUrl, isFirebaseConfigured, isPostgresConfigured } from './config.js';
+import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import type { SanitizedPhotoInput, SanitizedScrapbookInput } from './validation.js';
 
 export interface StoredLetterDoc {
@@ -170,14 +171,185 @@ async function getFirebase(): Promise<FirebaseHandles | null> {
   return firebasePromise;
 }
 
-export async function getStorageMode(): Promise<'firebase' | 'local-file'> {
+// Lazy Neon Postgres client + one-time schema initialization
+let sqlClient: NeonQueryFunction<false, false> | null = null;
+let schemaReadyPromise: Promise<void> | null = null;
+
+async function getPg(): Promise<NeonQueryFunction<false, false> | null> {
+  if (!isPostgresConfigured()) return null;
+  if (!sqlClient) {
+    sqlClient = neon(getPostgresUrl());
+  }
+  if (!schemaReadyPromise) {
+    const sql = sqlClient;
+    schemaReadyPromise = (async () => {
+      await sql`
+        CREATE TABLE IF NOT EXISTS letters (
+          letter_id TEXT PRIMARY KEY,
+          token_hash TEXT UNIQUE NOT NULL,
+          seal_code TEXT NOT NULL,
+          sender_name TEXT NOT NULL,
+          receiver_name TEXT NOT NULL,
+          category TEXT NOT NULL,
+          writing_style TEXT NOT NULL,
+          theme_id TEXT NOT NULL,
+          memory TEXT NOT NULL DEFAULT '',
+          paragraphs JSONB NOT NULL DEFAULT '[]'::jsonb,
+          closing_message TEXT NOT NULL DEFAULT '',
+          signature TEXT NOT NULL DEFAULT '',
+          music_track_id TEXT NOT NULL DEFAULT '',
+          custom_audio_media_id TEXT,
+          custom_audio_title TEXT,
+          voice_note_media_id TEXT,
+          voice_preset JSONB,
+          photos JSONB NOT NULL DEFAULT '[]'::jsonb,
+          scrapbook JSONB NOT NULL DEFAULT '[]'::jsonb,
+          burn_after_read BOOLEAN NOT NULL DEFAULT TRUE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          expires_at TIMESTAMPTZ
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_letters_token_hash ON letters (token_hash)
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS letter_secrets (
+          letter_id TEXT PRIMARY KEY REFERENCES letters(letter_id) ON DELETE CASCADE,
+          receiver_name_hash TEXT NOT NULL,
+          pin_salt TEXT,
+          pin_hash TEXT,
+          requires_pin BOOLEAN NOT NULL DEFAULT FALSE,
+          creator_token_hash TEXT NOT NULL,
+          failed_attempts INTEGER NOT NULL DEFAULT 0,
+          claimed_at TIMESTAMPTZ,
+          burn_delete_at TIMESTAMPTZ,
+          active_session_id_hash TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS letter_media (
+          media_id TEXT PRIMARY KEY,
+          letter_id TEXT,
+          storage_path TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          uploader_ip_hash TEXT NOT NULL,
+          content BYTEA NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+    })().catch((err) => {
+      schemaReadyPromise = null;
+      throw err;
+    });
+  }
+  await schemaReadyPromise;
+  return sqlClient;
+}
+
+function toIsoOrNull(val: unknown): string | null {
+  if (!val) return null;
+  if (val instanceof Date) return val.toISOString();
+  const s = String(val);
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function parseJsonField<T>(val: unknown, fallback: T): T {
+  if (val === null || val === undefined) return fallback;
+  if (typeof val === 'string') {
+    try {
+      return JSON.parse(val) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  return val as T;
+}
+
+export async function getStorageMode(): Promise<'postgres' | 'firebase' | 'local-file'> {
+  if (isPostgresConfigured()) return 'postgres';
   return isFirebaseConfigured() ? 'firebase' : 'local-file';
 }
 
 export async function saveLetterRecord(
   letter: StoredLetterDoc,
   secret: StoredSecretDoc
-): Promise<'firebase' | 'local-file'> {
+): Promise<'postgres' | 'firebase' | 'local-file'> {
+  const pg = await getPg();
+  if (pg) {
+    await pg`
+      INSERT INTO letters (
+        letter_id, token_hash, seal_code, sender_name, receiver_name,
+        category, writing_style, theme_id, memory, paragraphs,
+        closing_message, signature, music_track_id,
+        custom_audio_media_id, custom_audio_title, voice_note_media_id,
+        voice_preset, photos, scrapbook, burn_after_read, created_at, expires_at
+      ) VALUES (
+        ${letter.letterId},
+        ${letter.tokenHash},
+        ${letter.sealCode},
+        ${letter.senderName},
+        ${letter.receiverName},
+        ${letter.category},
+        ${letter.writingStyle},
+        ${letter.themeId},
+        ${letter.memory},
+        ${JSON.stringify(letter.paragraphs)}::jsonb,
+        ${letter.closingMessage},
+        ${letter.signature},
+        ${letter.musicTrackId},
+        ${letter.customAudioMediaId || null},
+        ${letter.customAudioTitle || null},
+        ${letter.voiceNoteMediaId || null},
+        ${letter.voicePreset ? JSON.stringify(letter.voicePreset) : null}::jsonb,
+        ${JSON.stringify(letter.photos)}::jsonb,
+        ${JSON.stringify(letter.scrapbook)}::jsonb,
+        ${letter.burnAfterRead !== false},
+        ${letter.createdAt}::timestamptz,
+        ${letter.expiresAt}::timestamptz
+      )
+    `;
+    await pg`
+      INSERT INTO letter_secrets (
+        letter_id, receiver_name_hash, pin_salt, pin_hash,
+        requires_pin, creator_token_hash, failed_attempts,
+        claimed_at, burn_delete_at, active_session_id_hash, created_at
+      ) VALUES (
+        ${secret.letterId},
+        ${secret.receiverNameHash},
+        ${secret.pinSalt},
+        ${secret.pinHash},
+        ${secret.requiresPin},
+        ${secret.creatorTokenHash},
+        ${secret.failedAttempts},
+        ${secret.claimedAt || null}::timestamptz,
+        ${secret.burnDeleteAt || null}::timestamptz,
+        ${secret.activeSessionIdHash || null},
+        ${secret.createdAt}::timestamptz
+      )
+    `;
+    const mediaIds = Array.from(
+      new Set(
+        [
+          ...letter.photos.map((p) => p.mediaId),
+          ...letter.scrapbook.map((s) => s.mediaId),
+          letter.customAudioMediaId || '',
+          letter.voiceNoteMediaId || '',
+        ].filter(Boolean)
+      )
+    );
+    for (const mediaId of mediaIds) {
+      await pg`
+        UPDATE letter_media
+        SET letter_id = ${letter.letterId}
+        WHERE media_id = ${mediaId} AND letter_id IS NULL
+      `;
+    }
+    return 'postgres';
+  }
+
   const fb = await getFirebase();
   if (fb) {
     await fb.db.collection('letters').doc(letter.letterId).set(letter);
@@ -228,6 +400,68 @@ export async function saveLetterRecord(
 export async function findLetterByTokenHash(
   tokenHash: string
 ): Promise<{ letter: StoredLetterDoc; secret: StoredSecretDoc } | null> {
+  const pg = await getPg();
+  if (pg) {
+    const rows = await pg`
+      SELECT
+        l.*,
+        s.receiver_name_hash,
+        s.pin_salt,
+        s.pin_hash,
+        s.requires_pin,
+        s.creator_token_hash,
+        s.failed_attempts,
+        s.claimed_at,
+        s.burn_delete_at,
+        s.active_session_id_hash,
+        s.created_at AS secret_created_at
+      FROM letters l
+      INNER JOIN letter_secrets s ON s.letter_id = l.letter_id
+      WHERE l.token_hash = ${tokenHash}
+      LIMIT 1
+    `;
+    if (rows.length === 0) return null;
+    const r = rows[0] as Record<string, unknown>;
+    const letter: StoredLetterDoc = {
+      letterId: String(r.letter_id),
+      tokenHash: String(r.token_hash),
+      sealCode: String(r.seal_code),
+      senderName: String(r.sender_name),
+      receiverName: String(r.receiver_name),
+      category: String(r.category),
+      writingStyle: String(r.writing_style),
+      themeId: String(r.theme_id),
+      memory: String(r.memory || ''),
+      paragraphs: parseJsonField<string[]>(r.paragraphs, []),
+      closingMessage: String(r.closing_message || ''),
+      signature: String(r.signature || ''),
+      musicTrackId: String(r.music_track_id || ''),
+      customAudioMediaId: r.custom_audio_media_id ? String(r.custom_audio_media_id) : null,
+      customAudioTitle: r.custom_audio_title ? String(r.custom_audio_title) : undefined,
+      voiceNoteMediaId: r.voice_note_media_id ? String(r.voice_note_media_id) : null,
+      voicePreset: parseJsonField<StoredLetterDoc['voicePreset']>(r.voice_preset, null),
+      photos: parseJsonField<SanitizedPhotoInput[]>(r.photos, []),
+      scrapbook: parseJsonField<SanitizedScrapbookInput[]>(r.scrapbook, []),
+      burnAfterRead: r.burn_after_read !== false,
+      createdAt: toIsoOrNull(r.created_at) || new Date().toISOString(),
+      expiresAt: toIsoOrNull(r.expires_at),
+    };
+    const secret: StoredSecretDoc = {
+      letterId: String(r.letter_id),
+      receiverNameHash: String(r.receiver_name_hash),
+      pinSalt: r.pin_salt ? String(r.pin_salt) : null,
+      pinHash: r.pin_hash ? String(r.pin_hash) : null,
+      requiresPin: Boolean(r.requires_pin),
+      creatorTokenHash: String(r.creator_token_hash),
+      failedAttempts: Number(r.failed_attempts || 0),
+      claimedAt: toIsoOrNull(r.claimed_at),
+      burnDeleteAt: toIsoOrNull(r.burn_delete_at),
+      activeSessionIdHash: r.active_session_id_hash ? String(r.active_session_id_hash) : null,
+      createdAt: toIsoOrNull(r.secret_created_at) || letter.createdAt,
+    };
+    return { letter, secret };
+  }
+
   const fb = await getFirebase();
   if (fb) {
     const querySnap = await fb.db
@@ -252,6 +486,16 @@ export async function findLetterByTokenHash(
 }
 
 export async function incrementFailedAttempt(letterId: string): Promise<void> {
+  const pg = await getPg();
+  if (pg) {
+    await pg`
+      UPDATE letter_secrets
+      SET failed_attempts = failed_attempts + 1
+      WHERE letter_id = ${letterId}
+    `;
+    return;
+  }
+
   const fb = await getFirebase();
   if (fb) {
     const ref = fb.db.collection('letterSecrets').doc(letterId);
@@ -281,6 +525,20 @@ export async function claimLetterOnce(
   sessionIdHash: string,
   burnDeleteAtIso: string
 ): Promise<boolean> {
+  const pg = await getPg();
+  if (pg) {
+    const rows = await pg`
+      UPDATE letter_secrets
+      SET
+        claimed_at = NOW(),
+        burn_delete_at = ${burnDeleteAtIso}::timestamptz,
+        active_session_id_hash = ${sessionIdHash}
+      WHERE letter_id = ${letterId} AND claimed_at IS NULL
+      RETURNING letter_id
+    `;
+    return rows.length > 0;
+  }
+
   const fb = await getFirebase();
   if (fb) {
     // Best-effort atomic conditional update via Firestore document check
@@ -310,6 +568,13 @@ export async function claimLetterOnce(
 }
 
 export async function deleteLetterRecord(letterId: string, tokenHash: string): Promise<void> {
+  const pg = await getPg();
+  if (pg) {
+    await pg`DELETE FROM letter_media WHERE letter_id = ${letterId}`;
+    await pg`DELETE FROM letters WHERE letter_id = ${letterId}`;
+    return;
+  }
+
   const fb = await getFirebase();
   if (fb) {
     const letterSnap = await fb.db.collection('letters').doc(letterId).get();
@@ -366,6 +631,25 @@ export async function deleteLetterRecord(letterId: string, tokenHash: string): P
 }
 
 export async function saveMediaFile(meta: StoredMediaMeta, buffer: Buffer): Promise<void> {
+  const pg = await getPg();
+  if (pg) {
+    await pg`
+      INSERT INTO letter_media (
+        media_id, letter_id, storage_path, mime_type, size_bytes, uploader_ip_hash, content, created_at
+      ) VALUES (
+        ${meta.mediaId},
+        ${meta.letterId},
+        ${meta.storagePath},
+        ${meta.mimeType},
+        ${meta.sizeBytes},
+        ${meta.uploaderIpHash},
+        decode(${buffer.toString('base64')}, 'base64'),
+        ${meta.createdAt}::timestamptz
+      )
+    `;
+    return;
+  }
+
   const fb = await getFirebase();
   if (fb) {
     await fb.bucket.file(meta.storagePath).save(buffer, {
@@ -389,6 +673,29 @@ export async function saveMediaFile(meta: StoredMediaMeta, buffer: Buffer): Prom
 export async function getMediaMetaAndBytes(
   mediaId: string
 ): Promise<{ meta: StoredMediaMeta; buffer: Buffer } | null> {
+  const pg = await getPg();
+  if (pg) {
+    const rows = await pg`
+      SELECT media_id, letter_id, storage_path, mime_type, size_bytes, uploader_ip_hash, created_at,
+             encode(content, 'base64') AS content_b64
+      FROM letter_media
+      WHERE media_id = ${mediaId}
+      LIMIT 1
+    `;
+    if (rows.length === 0) return null;
+    const r = rows[0] as Record<string, unknown>;
+    const meta: StoredMediaMeta = {
+      mediaId: String(r.media_id),
+      letterId: r.letter_id ? String(r.letter_id) : null,
+      storagePath: String(r.storage_path),
+      mimeType: String(r.mime_type),
+      sizeBytes: Number(r.size_bytes),
+      uploaderIpHash: String(r.uploader_ip_hash),
+      createdAt: toIsoOrNull(r.created_at) || new Date().toISOString(),
+    };
+    return { meta, buffer: Buffer.from(String(r.content_b64 || ''), 'base64') };
+  }
+
   const fb = await getFirebase();
   if (fb) {
     const snap = await fb.db.collection('letterMedia').doc(mediaId).get();
@@ -411,6 +718,27 @@ export async function getMediaMetaAndBytes(
 }
 
 export async function getMediaMeta(mediaId: string): Promise<StoredMediaMeta | null> {
+  const pg = await getPg();
+  if (pg) {
+    const rows = await pg`
+      SELECT media_id, letter_id, storage_path, mime_type, size_bytes, uploader_ip_hash, created_at
+      FROM letter_media
+      WHERE media_id = ${mediaId}
+      LIMIT 1
+    `;
+    if (rows.length === 0) return null;
+    const r = rows[0] as Record<string, unknown>;
+    return {
+      mediaId: String(r.media_id),
+      letterId: r.letter_id ? String(r.letter_id) : null,
+      storagePath: String(r.storage_path),
+      mimeType: String(r.mime_type),
+      sizeBytes: Number(r.size_bytes),
+      uploaderIpHash: String(r.uploader_ip_hash),
+      createdAt: toIsoOrNull(r.created_at) || new Date().toISOString(),
+    };
+  }
+
   const fb = await getFirebase();
   if (fb) {
     const snap = await fb.db.collection('letterMedia').doc(mediaId).get();
