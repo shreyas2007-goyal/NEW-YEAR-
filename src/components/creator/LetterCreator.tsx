@@ -1188,7 +1188,7 @@ export function LetterCreator({
                 <span>
                   One-time self-destruct link <span className="text-[#F7EBD5]/50">(Optional)</span>
                   <span className="block text-[11px] text-[#F7EBD5]/55 mt-0.5">
-                    By default, once your receiver opens the link it saves onto their device (unlimited reopens) and deletes from our server. Turn on for single-use view with no save.
+                    Leave off so your receiver can reopen their personal link anytime on any device (still name-locked). Turn on to lock after a single opening.
                   </span>
                 </span>
               </label>

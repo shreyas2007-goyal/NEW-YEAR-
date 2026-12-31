@@ -7,7 +7,6 @@ import { burnLetterNow, fetchLetterMeta, verifyAndUnlockLetter } from '../../lib
 import {
   hydrateLocalLetterUrls,
   loadReceivedLetterFromDevice,
-  saveReceivedLetterToDevice,
   verifyLocalReceivedLetter,
   type SavedReceivedLetterRecord,
 } from '../../lib/receivedLetterStorage';
@@ -153,69 +152,26 @@ export function LockedLetterView({
         meta?.requiresPin ? pinInput.trim() : undefined
       );
 
-      // For normal personal links (NOT one-time self-destruct):
-      // ALWAYS download & persist all photos/audio into the RECEIVER'S IndexedDB FIRST,
-      // then hydrate permanent local blob: URLs into React state BEFORE showing the countdown
-      // or envelope — and ONLY delete the server copy once every single asset is local!
-      let letterToRender: LetterData = result.letter;
-      let shouldBurnServer = false;
-
-      if (meta && meta.burnAfterRead !== true) {
-        const savedRecord = await saveReceivedLetterToDevice({
-          token,
-          meta,
-          letter: result.letter,
-          enteredName: nameInput.trim(),
-          enteredPin: meta.requiresPin ? pinInput.trim() : undefined,
-        });
-        if (savedRecord) {
-          for (const u of localObjectUrlsRef.current) URL.revokeObjectURL(u);
-          const hydrated = hydrateLocalLetterUrls(savedRecord);
-          localObjectUrlsRef.current = hydrated.objectUrls;
-          letterToRender = hydrated.letter;
-          setLocalRecord(savedRecord);
-          setSavedOnDevice(true);
-
-          const allMediaLocal = [
-            ...(hydrated.letter.photos || []).map((p) => p.url),
-            ...(hydrated.letter.scrapbook || []).map((sc) => sc.url),
-            hydrated.letter.customAudioUrl || '',
-            hydrated.letter.voiceNoteUrl || '',
-          ]
-            .filter(Boolean)
-            .every((u) => u.startsWith('blob:') || u.startsWith('data:'));
-
-          shouldBurnServer = allMediaLocal;
-        }
-      }
-
-      setUnlockedLetter(letterToRender);
-      setAccessToken(shouldBurnServer ? null : result.accessToken);
+      // Normal personal links stay private & name-locked on the server so the receiver
+      // can open them on PC, phone, WhatsApp, or Chrome anytime without losing photos.
+      // (Opt-in one-time self-destruct links still lock after a single opening.)
+      setUnlockedLetter(result.letter);
+      setAccessToken(result.accessToken);
       setShowSenderGreeting(true);
-      onVerifiedGreeting?.(letterToRender.receiverName);
+      onVerifiedGreeting?.(result.letter.receiverName);
       // If the sender attached a photo, immediately play the 2027 -> Photo Reveal celebration!
       const hasFeaturedPhoto = Boolean(
-        letterToRender.photos?.[0]?.url || letterToRender.scrapbook?.[0]?.url
+        result.letter.photos?.[0]?.url || result.letter.scrapbook?.[0]?.url
       );
       if (hasFeaturedPhoto) {
         setShowPhotoIntro(true);
       }
-      if (letterToRender.customAudioUrl) {
-        void playCustomUrl(letterToRender.customAudioUrl, letterToRender.customAudioTitle || 'Attached Song');
-      } else if (letterToRender.musicTrackId) {
-        void selectAndPlay(letterToRender.musicTrackId);
+      if (result.letter.customAudioUrl) {
+        void playCustomUrl(result.letter.customAudioUrl, result.letter.customAudioTitle || 'Attached Song');
+      } else if (result.letter.musicTrackId) {
+        void selectAndPlay(result.letter.musicTrackId);
       }
       window.setTimeout(() => setShowSenderGreeting(false), 2600);
-
-      if (shouldBurnServer) {
-        void burnLetterNow(token, result.accessToken)
-          .then(() => {
-            setServerDeleted(true);
-          })
-          .catch(() => {
-            // Receiver already has everything locally on their device
-          });
-      }
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : 'Verification failed.');
     } finally {
@@ -360,7 +316,7 @@ export function LockedLetterView({
                 ? 'One-time link · Locks immediately after opening so nobody else can view it.'
                 : savedOnDevice
                   ? 'Saved privately on your device · Open anytime with your name.'
-                  : 'Personal link · Saves onto your device once opened and clears from our server.'}
+                  : 'Personal link · Private & name-locked — open anytime on any device.'}
             </p>
             <div className="mt-5 pt-5 border-t border-[#F7EBD5]/10">
               <button

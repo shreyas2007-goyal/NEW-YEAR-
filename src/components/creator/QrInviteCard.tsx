@@ -185,7 +185,7 @@ export function QrInviteCard({
           Your draft text and photos are already cleared from the editor.{' '}
           {created.burnAfterRead === true
             ? 'This link locks immediately after your receiver unlocks it once.'
-            : 'Don’t open this link yourself (use Tab 3 to preview). Once your receiver opens it, it saves onto their device so they can reopen it anytime, and deletes from our server.'}{' '}
+            : 'Your receiver can reopen this personal link anytime on any device using their name (wrong names stay blocked).'}{' '}
           <span className="text-[#D6AD62]">
             {created.storageMode === 'postgres' || created.storageMode === 'firebase' ? 'Cloud' : 'Local'}
           </span>
