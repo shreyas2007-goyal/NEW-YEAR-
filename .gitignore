@@ -10,3 +10,6 @@ dist
 /*.mp3
 .DS_Store
 Thumbs.db
+
+.vercel
+.env*
