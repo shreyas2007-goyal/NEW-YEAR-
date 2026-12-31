@@ -152,48 +152,69 @@ export function LockedLetterView({
         nameInput.trim(),
         meta?.requiresPin ? pinInput.trim() : undefined
       );
-      setUnlockedLetter(result.letter);
-      setAccessToken(result.accessToken);
+
+      // For normal personal links (NOT one-time self-destruct):
+      // ALWAYS download & persist all photos/audio into the RECEIVER'S IndexedDB FIRST,
+      // then hydrate permanent local blob: URLs into React state BEFORE showing the countdown
+      // or envelope — and ONLY delete the server copy once every single asset is local!
+      let letterToRender: LetterData = result.letter;
+      let shouldBurnServer = false;
+
+      if (meta && meta.burnAfterRead !== true) {
+        const savedRecord = await saveReceivedLetterToDevice({
+          token,
+          meta,
+          letter: result.letter,
+          enteredName: nameInput.trim(),
+          enteredPin: meta.requiresPin ? pinInput.trim() : undefined,
+        });
+        if (savedRecord) {
+          for (const u of localObjectUrlsRef.current) URL.revokeObjectURL(u);
+          const hydrated = hydrateLocalLetterUrls(savedRecord);
+          localObjectUrlsRef.current = hydrated.objectUrls;
+          letterToRender = hydrated.letter;
+          setLocalRecord(savedRecord);
+          setSavedOnDevice(true);
+
+          const allMediaLocal = [
+            ...(hydrated.letter.photos || []).map((p) => p.url),
+            ...(hydrated.letter.scrapbook || []).map((sc) => sc.url),
+            hydrated.letter.customAudioUrl || '',
+            hydrated.letter.voiceNoteUrl || '',
+          ]
+            .filter(Boolean)
+            .every((u) => u.startsWith('blob:') || u.startsWith('data:'));
+
+          shouldBurnServer = allMediaLocal;
+        }
+      }
+
+      setUnlockedLetter(letterToRender);
+      setAccessToken(shouldBurnServer ? null : result.accessToken);
       setShowSenderGreeting(true);
-      onVerifiedGreeting?.(result.letter.receiverName);
+      onVerifiedGreeting?.(letterToRender.receiverName);
       // If the sender attached a photo, immediately play the 2027 -> Photo Reveal celebration!
       const hasFeaturedPhoto = Boolean(
-        result.letter.photos?.[0]?.url || result.letter.scrapbook?.[0]?.url
+        letterToRender.photos?.[0]?.url || letterToRender.scrapbook?.[0]?.url
       );
       if (hasFeaturedPhoto) {
         setShowPhotoIntro(true);
       }
-      if (result.letter.customAudioUrl) {
-        void playCustomUrl(result.letter.customAudioUrl, result.letter.customAudioTitle || 'Attached Song');
-      } else if (result.letter.musicTrackId) {
-        void selectAndPlay(result.letter.musicTrackId);
+      if (letterToRender.customAudioUrl) {
+        void playCustomUrl(letterToRender.customAudioUrl, letterToRender.customAudioTitle || 'Attached Song');
+      } else if (letterToRender.musicTrackId) {
+        void selectAndPlay(letterToRender.musicTrackId);
       }
       window.setTimeout(() => setShowSenderGreeting(false), 2600);
 
-      // For normal personal links (NOT one-time self-destruct):
-      // Save letter + media Blobs safely into the RECEIVER'S device, then delete from our server!
-      // That way nothing remains saved on the sender's device or our database.
-      if (meta && meta.burnAfterRead !== true) {
-        void (async () => {
-          const saved = await saveReceivedLetterToDevice({
-            token,
-            meta,
-            letter: result.letter,
-            enteredName: nameInput.trim(),
-            enteredPin: meta.requiresPin ? pinInput.trim() : undefined,
-          });
-          if (!saved) return; // Fail-safe: keep server copy intact if IndexedDB fails
-          setSavedOnDevice(true);
-          // Give any active <img>/<audio> tags a moment to finish reading signed URLs before shredding
-          await new Promise((r) => window.setTimeout(r, 1200));
-          try {
-            await burnLetterNow(token, result.accessToken);
+      if (shouldBurnServer) {
+        void burnLetterNow(token, result.accessToken)
+          .then(() => {
             setServerDeleted(true);
-            setAccessToken(null);
-          } catch {
-            // Keep working seamlessly on receiver's device
-          }
-        })();
+          })
+          .catch(() => {
+            // Receiver already has everything locally on their device
+          });
       }
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : 'Verification failed.');

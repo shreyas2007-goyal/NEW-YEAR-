@@ -32,7 +32,7 @@ export function PhotoFrame({
 
   const renderPlaceholderOrImg = (extraCls = '') =>
     src ? (
-      <img src={src} alt={alt} loading="lazy" className={`${imgCls} ${extraCls}`} />
+      <img src={src} alt={alt} decoding="async" className={`${imgCls} ${extraCls}`} />
     ) : (
       <div
         className={`${compact ? 'aspect-[4/3]' : 'aspect-[4/3]'} w-full bg-gradient-to-br from-[#1B2235] via-[#2B1F2E] to-[#121622] flex items-center justify-center ${extraCls}`}

@@ -73,13 +73,26 @@ function openDb(): Promise<IDBDatabase | null> {
 }
 
 async function fetchBlobSafe(url: string): Promise<Blob | null> {
-  try {
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return null;
-    return await res.blob();
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) {
+        if (attempt === 0 && res.status >= 500) {
+          await new Promise((r) => setTimeout(r, 300));
+          continue;
+        }
+        return null;
+      }
+      const blob = await res.blob();
+      if (blob && blob.size > 0) return blob;
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 300));
+        continue;
+      }
+    }
   }
+  return null;
 }
 
 export async function loadReceivedLetterFromDevice(
@@ -170,7 +183,7 @@ export function hydrateLocalLetterUrls(record: SavedReceivedLetterRecord): {
 /**
  * Downloads all private media Blobs while the server access token is still active,
  * then writes the full letter atomically into the receiver's IndexedDB.
- * Returns false if anything fails so the caller NEVER deletes the server copy early.
+ * Returns null if anything fails so the caller NEVER deletes the server copy early.
  */
 export async function saveReceivedLetterToDevice(params: {
   token: string;
@@ -178,19 +191,19 @@ export async function saveReceivedLetterToDevice(params: {
   letter: SavedReceivedLetterRecord['letter'];
   enteredName: string;
   enteredPin?: string;
-}): Promise<boolean> {
+}): Promise<SavedReceivedLetterRecord | null> {
   const db = await openDb();
-  if (!db) return false;
+  if (!db) return null;
 
   const nameHash = await sha256HexClient(`name:${normalizeName(params.enteredName)}`);
-  if (!nameHash) return false;
+  if (!nameHash) return null;
 
   let pinSalt: string | null = null;
   let pinHash: string | null = null;
   if (params.meta.requiresPin && params.enteredPin) {
     pinSalt = randomHex(12);
     pinHash = await sha256HexClient(`pin:${pinSalt}:${params.enteredPin.trim()}`);
-    if (!pinHash) return false;
+    if (!pinHash) return null;
   }
 
   const mediaBlobs: Record<string, Blob> = {};
@@ -198,14 +211,14 @@ export async function saveReceivedLetterToDevice(params: {
   for (const p of params.letter.photos || []) {
     if (p.url && !p.url.startsWith('blob:') && !p.url.startsWith('data:')) {
       const blob = await fetchBlobSafe(p.url);
-      if (!blob) return false;
+      if (!blob) return null;
       mediaBlobs[`photo:${p.id}`] = blob;
     }
   }
   for (const s of params.letter.scrapbook || []) {
     if (s.url && !s.url.startsWith('blob:') && !s.url.startsWith('data:')) {
       const blob = await fetchBlobSafe(s.url);
-      if (!blob) return false;
+      if (!blob) return null;
       mediaBlobs[`scrapbook:${s.id}`] = blob;
     }
   }
@@ -215,7 +228,7 @@ export async function saveReceivedLetterToDevice(params: {
     !params.letter.customAudioUrl.startsWith('data:')
   ) {
     const blob = await fetchBlobSafe(params.letter.customAudioUrl);
-    if (!blob) return false;
+    if (!blob) return null;
     mediaBlobs.customAudio = blob;
   }
   if (
@@ -224,7 +237,7 @@ export async function saveReceivedLetterToDevice(params: {
     !params.letter.voiceNoteUrl.startsWith('data:')
   ) {
     const blob = await fetchBlobSafe(params.letter.voiceNoteUrl);
-    if (!blob) return false;
+    if (!blob) return null;
     mediaBlobs.voiceNote = blob;
   }
 
@@ -259,7 +272,7 @@ export async function saveReceivedLetterToDevice(params: {
     savedAt: new Date().toISOString(),
   };
 
-  return await new Promise<boolean>((resolve) => {
+  const persisted = await new Promise<boolean>((resolve) => {
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(record);
@@ -270,4 +283,5 @@ export async function saveReceivedLetterToDevice(params: {
       resolve(false);
     }
   });
+  return persisted ? record : null;
 }
